@@ -12,6 +12,8 @@ Current source version: `2.2.3` (`versionCode 6`).
 
 The top-right Settings action controls experimental features and dynamic colors. The About action shows the app icon, build version, author, and independent-project disclaimer.
 
+When dynamic colors are disabled or unavailable, both light and dark themes use a complete green Material 3 palette generated from `#356A3E` with Material Color Utilities (`SchemeTonalSpot`, standard contrast). Surface-container and outline roles are explicitly defined so cards and dialogs do not fall back to the default purple palette. Supported dynamic-color overlays still replace these base colors.
+
 Compatibility controls appear below the mode selector in Health Connect mode. A single outlined Material 3 action card below the compatibility controls (including the experimental standalone HC option when visible) groups Health Connect status, the primary action, and a secondary text button for HC settings. The primary action offers installation/update when needed, then write authorization, then writing steps once permission has been verified. Completing authorization does not automatically write the draft; press Write steps to send it. Recording mode keeps its Save action below the step controls.
 
 The app compiles against API 37 and targets the same API (`targetSdk = compileSdk`), retaining `minSdk 28`. Both the settings and permission-rationale screens handle system bars, display cutouts, and keyboard insets; light/dark system-bar icons follow the surface color. Dependency versions and optional maintenance updates are recorded in [the dependency audit](docs/dependency-audit-2026-11-23.md).
