@@ -10,11 +10,11 @@ Package: `com.lokey0905.FitnessHooks`
 
 Current source version: `2.2.3` (`versionCode 6`).
 
-The top-right Settings action controls experimental features and dynamic colors. The About action shows the app icon, build version, author, and independent-project disclaimer.
+The toolbar shows **Fitness Hooks** and the current version. The top-right Settings action controls experimental features and dynamic colors. The About action shows the app icon, build version, author, and independent-project disclaimer; the toolbar does not repeat the author.
 
 When dynamic colors are disabled or unavailable, both light and dark themes use a complete green Material 3 palette generated from `#356A3E` with Material Color Utilities (`SchemeTonalSpot`, standard contrast). Surface-container and outline roles are explicitly defined so cards and dialogs do not fall back to the default purple palette. Supported dynamic-color overlays still replace these base colors.
 
-Compatibility controls appear below the mode selector in Health Connect mode. A single outlined Material 3 action card below the compatibility controls (including the experimental standalone HC option when visible) groups Health Connect status, the primary action, and a secondary text button for HC settings. The primary action offers installation/update when needed, then write authorization, then writing steps once permission has been verified. Completing authorization does not automatically write the draft; press Write steps to send it. Recording mode keeps its Save action below the step controls.
+Compatibility controls appear below the mode selector in Health Connect mode. After the step input and quick adjustment buttons, a single outlined Material 3 action card groups Health Connect status, the primary action, and a secondary text button for Health Connect settings. The primary action offers installation/update when needed, then write authorization, then writing steps once permission has been verified. Completing authorization does not automatically write the draft; press Write steps to send it. Recording mode uses a standalone **Save steps** button in the same bottom position without the surrounding card. Its override switch saves and publishes immediately, using the last saved step count; changing the switch never saves an unfinished step draft. Disabled quick adjustment buttons use the theme's neutral disabled background and text colors. Buttons display `+100` / `−100` style labels, headings and status indicators use vectors, and mode buttons can grow with the system font size.
 
 The app compiles against API 37 and targets the same API (`targetSdk = compileSdk`), retaining `minSdk 28`. Both the settings and permission-rationale screens handle system bars, display cutouts, and keyboard insets; light/dark system-bar icons follow the surface color. Dependency versions and optional maintenance updates are recorded in [the dependency audit](docs/dependency-audit-2026-11-23.md).
 
@@ -22,7 +22,7 @@ System information contains two independent sections: local compatibility checks
 
 App installation checks always list Google Fit, Health Connect, and Pikmin Bloom, regardless of the mode or experimental setting. The header has no pass/fail or installation-count summary; expand it to see each app's installed, not-installed, or unknown status. Health Connect counts as installed when either the system provider or standalone APK is present. Checks use the current Android user without launching apps or requesting replies from their processes. Installed but disabled apps still count as installed, while lookup failures remain unknown. Returning to the screen or pressing **Check again** refreshes the results. Installation does not establish Hook activation, permissions, or step synchronization.
 
-Inputs above 50,000 steps show a warning and require confirmation before saving or syncing. This is an input threshold, not a measurement of the user's daily total. [Pikmin Bloom's official seedling FAQ](https://niantic.helpshift.com/hc/zh-hant/23-pikmin-bloom/faq/3343-faq-about-seedlings/) limits steps reflected in planter-pack seedlings to 50,000 per day; this is not stated as a cap on all game step records. The UI also notes that the effects of time-zone changes on game step attribution and daily-limit resets are unverified.
+The input has a short helper line and a **Learn more** dialog for step semantics, daily-limit details, and time-zone information. Inputs above 50,000 steps show a compact inline warning and require a full confirmation before saving or syncing. This is an input threshold, not a measurement of the user's daily total. [Pikmin Bloom's official seedling FAQ](https://niantic.helpshift.com/hc/zh-hant/23-pikmin-bloom/faq/3343-faq-about-seedlings/) limits steps reflected in planter-pack seedlings to 50,000 per day; this is not stated as a cap on all game step records. The detailed dialogs note that the effects of time-zone changes on game step attribution and daily-limit resets are unverified.
 
 ## Update Checks
 
@@ -36,7 +36,7 @@ Only a fixed public GitHub API endpoint is queried, without credentials, step va
 
 Health Connect is the leftmost mode and the default when no mode has been saved. Existing explicit mode selections are preserved. The settings screen selects either Health Connect or Recording API. Selecting Health Connect immediately disables the target-side Recording override. Each mode keeps its own step value. Mode dialogs remind the user to select the matching step source in the target app; the module does not change the target app's source selection.
 
-Health Connect sync uses the official AndroidX client with user-granted `WRITE_STEPS` permission. Press Write steps to write this app's manual step total for the current local hour. The label shows the hour, and the explanation below it states that this is not the day's Health Connect total. The input resets for a new hour. A pending sync cannot write the previous hour's input into a new hour.
+Health Connect sync uses the official AndroidX client with user-granted `WRITE_STEPS` permission. Press Write steps to write this app's manual step total for the current local hour. The label shows the hour, and the short helper states that this is not the day's Health Connect total; **Learn more** contains the full explanation. The input resets for a new hour. A pending sync cannot write the previous hour's input into a new hour.
 
 Repeated sync updates the same record using a fixed hourly client ID and a persisted increasing version. The record is marked `Metadata.manualEntry`, with Fitness Hooks as the data origin. Setting zero deletes this app's step records in the current-hour interval. Other apps' records are not modified. Sync has no background worker and does not request read or background permissions.
 
@@ -93,7 +93,7 @@ This enables Fit's existing synchronization to target the APK provider after con
 
 ### Appearance settings
 
-Settings also offers **Disable dynamic colors**. Dynamic colors remain enabled by default when supported; disabling them uses the app's own theme. The preference is saved immediately and the screen is recreated when the settings dialog closes to apply a changed appearance.
+Settings offers **Use dynamic colors**, enabled by default when supported; turning it off uses the app's own theme. Existing choices are preserved using the original preference key with an inverted UI value. The preference is saved immediately and the screen is recreated when the settings dialog closes to apply a changed appearance. Provider changes show their full restart instructions in a dismissible dialog rather than a truncated Toast.
 
 ### Recording steps
 

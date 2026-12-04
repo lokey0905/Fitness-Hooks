@@ -3,6 +3,7 @@ package com.lokey0905.FitnessHooks;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
@@ -16,12 +17,16 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.VectorDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.GridLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -29,6 +34,7 @@ import androidx.appcompat.widget.ActionMenuView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.ImageViewCompat;
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat;
 
 import com.google.android.material.appbar.MaterialToolbar;
@@ -36,8 +42,10 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.DynamicColors;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import org.junit.After;
 import org.junit.Before;
@@ -57,6 +65,11 @@ import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowPackageManager;
+import org.robolectric.shadows.ShadowSharedPreferences;
+import org.robolectric.shadows.ShadowToast;
+
+import java.util.ArrayList;
+import java.util.List;
 import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
@@ -68,6 +81,7 @@ public final class HookSettingsActivityTest {
 
     @Before
     public void resetSettingsToRecording() {
+        CommitFailureShadow.failNext = false;
         ProbeShadow.supported = false;
         ProbeShadow.osSupported = false;
         ProbeShadow.supportFailure = null;
@@ -84,6 +98,8 @@ public final class HookSettingsActivityTest {
                 .getSharedPreferences(HookConfig.PREFS_NAME, Context.MODE_PRIVATE);
         assertTrue(preferences.edit().clear()
                 .putString(HookConfig.KEY_STEP_MODE, HookConfig.MODE_RECORDING).commit());
+        CommitFailureShadow.failNext = false;
+        CommitFailureShadow.calls = 0;
     }
 
     @After
@@ -119,6 +135,107 @@ public final class HookSettingsActivityTest {
         activity = start(null);
         assertEquals(R.id.mode_recording,
                 ((MaterialButtonToggleGroup) activity.findViewById(R.id.step_mode_group)).getCheckedButtonId());
+    }
+
+    @Test
+    public void recordingOverridePersistsImmediatelyAndPublishesOnlyTheSavedStepCount() {
+        assertTrue(preferences.edit().putInt(HookConfig.KEY_STEP_COUNT, 100).commit());
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        TextInputEditText input = activity.findViewById(R.id.step_count_input);
+        input.setText("900000");
+        Bundle staleState = new Bundle();
+        controller.saveInstanceState(staleState);
+
+        MaterialSwitch toggle = activity.findViewById(R.id.step_hook_switch);
+        int broadcastsBefore = targetBroadcasts().size();
+        toggle.performClick();
+        assertTrue(preferences.getBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, false));
+        assertEquals(100, preferences.getInt(HookConfig.KEY_STEP_COUNT, -1));
+        assertEquals("900000", input.getText().toString());
+        assertEquals(broadcastsBefore + 1, targetBroadcasts().size());
+        Intent enabled = targetBroadcasts().get(targetBroadcasts().size() - 1);
+        assertTrue(enabled.getBooleanExtra(HookConfig.KEY_STEP_HOOK_ENABLED, false));
+        assertEquals(100, enabled.getIntExtra(HookConfig.KEY_STEP_COUNT, -1));
+        assertFalse(ShadowDialog.getLatestDialog().isShowing());
+        destroyActivity();
+
+        activity = start(staleState);
+        toggle = activity.findViewById(R.id.step_hook_switch);
+        assertTrue(toggle.isChecked());
+        assertTrue(preferences.getBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, false));
+        ((TextInputEditText) activity.findViewById(R.id.step_count_input)).setText("invalid");
+        toggle.performClick();
+        assertFalse(preferences.getBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, true));
+        Intent disabled = targetBroadcasts().get(targetBroadcasts().size() - 1);
+        assertFalse(disabled.getBooleanExtra(HookConfig.KEY_STEP_HOOK_ENABLED, true));
+        assertEquals(100, disabled.getIntExtra(HookConfig.KEY_STEP_COUNT, -1));
+        destroyActivity();
+
+        activity = start(null);
+        assertFalse(((MaterialSwitch) activity.findViewById(R.id.step_hook_switch)).isChecked());
+        assertEquals("100", ((TextInputEditText) activity.findViewById(R.id.step_count_input))
+                .getText().toString());
+    }
+
+    @Test
+    @Config(shadows = {ShadowAppUpdateViewModel.class, CommitFailureShadow.class})
+    public void recordingOverrideRollsBackFailedCommitWithoutPublishingTheFailedChoice() {
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        assertFalse(preferences.contains(HookConfig.KEY_STEP_HOOK_ENABLED));
+        MaterialSwitch toggle = activity.findViewById(R.id.step_hook_switch);
+        int broadcastsBefore = targetBroadcasts().size();
+        CommitFailureShadow.calls = 0;
+        CommitFailureShadow.failNext = true;
+
+        toggle.performClick();
+
+        assertFalse(toggle.isChecked());
+        assertFalse(preferences.contains(HookConfig.KEY_STEP_HOOK_ENABLED));
+        assertEquals(2, CommitFailureShadow.calls); // Failed in-memory update, then rollback.
+        assertEquals(broadcastsBefore, targetBroadcasts().size());
+        assertEquals(activity.getString(R.string.save_failed), ShadowToast.getTextOfLatestToast());
+        assertFalse(activity.findViewById(R.id.step_count_input).isEnabled());
+    }
+
+    @Test
+    @Config(shadows = {ShadowAppUpdateViewModel.class, CommitFailureShadow.class})
+    public void loadingAndRestoringOverrideChoiceDoesNotWritePreferences() {
+        assertTrue(preferences.edit().putBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, true).commit());
+        CommitFailureShadow.calls = 0;
+        HookSettingsActivity activity = start(null);
+        assertTrue(((MaterialSwitch) activity.findViewById(R.id.step_hook_switch)).isChecked());
+        assertEquals(0, CommitFailureShadow.calls);
+        Bundle staleState = new Bundle();
+        controller.saveInstanceState(staleState);
+        assertTrue(preferences.edit().putBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, false).commit());
+        destroyActivity();
+        CommitFailureShadow.calls = 0;
+
+        activity = start(staleState);
+
+        assertFalse(((MaterialSwitch) activity.findViewById(R.id.step_hook_switch)).isChecked());
+        assertFalse(preferences.getBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, true));
+        assertEquals(0, CommitFailureShadow.calls);
+    }
+
+    @Implements(className = "android.app.SharedPreferencesImpl$EditorImpl", isInAndroidSdk = false)
+    public static final class CommitFailureShadow
+            extends ShadowSharedPreferences.ShadowSharedPreferencesEditorImpl {
+        static boolean failNext;
+        static int calls;
+
+        @Override
+        @Implementation
+        protected boolean commit() {
+            calls++;
+            boolean committed = super.commit();
+            if (!failNext) return committed;
+            failNext = false;
+            // Android can update memory before discovering that a disk write failed.
+            return false;
+        }
     }
 
     @Test
@@ -242,8 +359,7 @@ public final class HookSettingsActivityTest {
                 ((TextView) activity.findViewById(R.id.device_info_extension)).getText().toString());
         assertEquals(activity.getString(R.string.hc_probe_failed),
                 ((TextView) activity.findViewById(R.id.hc_is_supported_result)).getText().toString());
-        assertEquals(activity.getString(R.string.device_info_icon_failed),
-                ((TextView) activity.findViewById(R.id.hc_os_supports_icon)).getText().toString());
+        assertStatusIcon(activity, R.id.hc_os_supports_icon, androidx.appcompat.R.attr.colorError);
     }
 
     @Test
@@ -281,8 +397,7 @@ public final class HookSettingsActivityTest {
         ProbeShadow.osSupported = true;
         HookSettingsActivity activity = start(null);
         dismissStartupReminder();
-        assertEquals(activity.getString(R.string.device_info_icon_failed),
-                ((TextView) activity.findViewById(R.id.hc_is_supported_icon)).getText().toString());
+        assertStatusIcon(activity, R.id.hc_is_supported_icon, androidx.appcompat.R.attr.colorError);
         assertEquals(activity.getString(R.string.hc_probe_passed),
                 ((TextView) activity.findViewById(R.id.hc_os_supports_result)).getText().toString());
 
@@ -291,16 +406,15 @@ public final class HookSettingsActivityTest {
         controller.pause().resume();
         assertEquals(activity.getString(R.string.hc_probe_unknown),
                 ((TextView) activity.findViewById(R.id.hc_is_supported_result)).getText().toString());
-        assertEquals(activity.getString(R.string.device_info_icon_unknown),
-                ((TextView) activity.findViewById(R.id.hc_os_supports_icon)).getText().toString());
+        assertStatusIcon(activity, R.id.hc_os_supports_icon,
+                com.google.android.material.R.attr.colorTertiary);
 
         ProbeShadow.supportFailure = null;
         ProbeShadow.osFailure = null;
         ProbeShadow.supported = true;
         ProbeShadow.osSupported = false;
         activity.findViewById(R.id.save_button).performClick();
-        assertEquals(activity.getString(R.string.device_info_icon_passed),
-                ((TextView) activity.findViewById(R.id.hc_is_supported_icon)).getText().toString());
+        assertStatusIcon(activity, R.id.hc_is_supported_icon, androidx.appcompat.R.attr.colorPrimary);
         assertEquals(activity.getString(R.string.hc_probe_failed),
                 ((TextView) activity.findViewById(R.id.hc_os_supports_result)).getText().toString());
     }
@@ -335,7 +449,8 @@ public final class HookSettingsActivityTest {
         HookSettingsActivity activity = start(null);
 
         MaterialToolbar toolbar = activity.findViewById(R.id.toolbar);
-        assertEquals("fitness hook " + BuildConfig.VERSION_NAME, toolbar.getTitle().toString());
+        assertEquals("Fitness Hooks " + BuildConfig.VERSION_NAME, toolbar.getTitle().toString());
+        assertTrue(toolbar.getSubtitle() == null || toolbar.getSubtitle().length() == 0);
         assertTrue(toolbar.getMenu().findItem(R.id.action_settings).isVisible());
         Drawable settingsIcon = toolbar.getMenu().findItem(R.id.action_settings).getIcon();
         assertTrue(settingsIcon instanceof VectorDrawable || settingsIcon instanceof VectorDrawableCompat);
@@ -353,10 +468,52 @@ public final class HookSettingsActivityTest {
             assertEquals(2, grid.getRowCount());
             assertEquals(expected.length, grid.getChildCount());
             for (int index = 0; index < expected.length; index++) {
-                assertEquals(String.valueOf(expected[index]),
+                assertEquals((id == R.id.increment_buttons ? "+" : "−") + expected[index],
                         ((MaterialButton) grid.getChildAt(index)).getText().toString());
             }
         }
+    }
+
+    @Test
+    public void recordingAdjustmentsShowDisabledColorsAndRecoverWhenOverrideChanges() {
+        assertRecordingAdjustmentStates();
+    }
+
+    @Test
+    @Config(sdk = 28, qualifiers = "night")
+    public void recordingAdjustmentsKeepDisabledColorsDistinctInTheDarkTheme() {
+        assertRecordingAdjustmentStates();
+    }
+
+    @Test
+    @Config(shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void healthAdjustmentsReflectUnavailableAndBusyStatesAndRecoverAfterSync() {
+        assertTrue(preferences.edit()
+                .putString(HookConfig.KEY_STEP_MODE, HookConfig.MODE_HEALTH_CONNECT)
+                .putBoolean(HookConfig.KEY_DISABLE_DYNAMIC_COLORS, true)
+                .putInt(HookConfig.KEY_HEALTH_STEP_COUNT, 400)
+                .putLong(HookConfig.KEY_HEALTH_STEP_HOUR, HealthConnectSteps.currentHourStartSeconds())
+                .commit());
+        AvailableHealthConnectShadow.result = HealthConnectSteps.Availability.UNAVAILABLE;
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        assertAdjustmentState(activity, false);
+
+        AvailableHealthConnectShadow.result = HealthConnectSteps.Availability.AVAILABLE;
+        controller.pause().resume();
+        assertAdjustmentState(activity, true);
+        ((GridLayout) activity.findViewById(R.id.increment_buttons)).getChildAt(0).performClick();
+        assertEquals("401", ((TextInputEditText) activity.findViewById(R.id.step_count_input))
+                .getText().toString());
+
+        activity.findViewById(R.id.save_button).performClick();
+        assertNotNull(AvailableHealthConnectShadow.pendingSync);
+        assertAdjustmentState(activity, false);
+        AvailableHealthConnectShadow.pendingSync.onResult(HealthConnectSteps.Result.SYNCED);
+        assertAdjustmentState(activity, true);
+        ((GridLayout) activity.findViewById(R.id.decrement_buttons)).getChildAt(0).performClick();
+        assertEquals("400", ((TextInputEditText) activity.findViewById(R.id.step_count_input))
+                .getText().toString());
     }
 
     @Test
@@ -436,16 +593,16 @@ public final class HookSettingsActivityTest {
 
     @Test
     @Config(sdk = {28, 33}, qualifiers = "w320dp-h480dp")
-    public void settingsDefaultOffAndExperimentalOptionDoesNotEnableStandaloneProviderOnOlderAndroid() {
+    public void settingsDefaultToDynamicColorsWithoutEnablingExperimentalProvider() {
         installHealthProvider(true);
         assertTrue(preferences.edit().putString(HookConfig.KEY_STEP_MODE,
                 HookConfig.MODE_HEALTH_CONNECT).commit());
         HookSettingsActivity activity = start(null);
         AlertDialog dialog = openAppSettings(activity);
         MaterialSwitch experimental = dialog.findViewById(R.id.experimental_features_switch);
-        MaterialSwitch colors = dialog.findViewById(R.id.disable_dynamic_colors_switch);
+        MaterialSwitch colors = dialog.findViewById(R.id.use_dynamic_colors_switch);
         assertFalse(experimental.isChecked());
-        assertFalse(colors.isChecked());
+        assertTrue(colors.isChecked());
 
         experimental.performClick();
         assertTrue(preferences.getBoolean(HookConfig.KEY_EXPERIMENTAL_FEATURES_ENABLED, false));
@@ -577,6 +734,30 @@ public final class HookSettingsActivityTest {
 
     @Test
     @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void standaloneProviderRestartInstructionsRemainReadableUntilAcknowledged() {
+        assertTrue(preferences.edit()
+                .putString(HookConfig.KEY_STEP_MODE, HookConfig.MODE_HEALTH_CONNECT)
+                .putBoolean(HookConfig.KEY_EXPERIMENTAL_FEATURES_ENABLED, true).commit());
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+
+        ((MaterialSwitch) activity.findViewById(R.id.standalone_hc_switch)).performClick();
+
+        AlertDialog reminder = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(reminder.isShowing());
+        assertEquals(activity.getString(R.string.standalone_hc_restart),
+                ((TextView) reminder.findViewById(android.R.id.message)).getText().toString());
+        assertEquals(activity.getString(R.string.acknowledge),
+                reminder.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        assertTrue(preferences.getBoolean(HookConfig.KEY_STANDALONE_HC_ENABLED, false));
+        reminder.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertFalse(reminder.isShowing());
+        assertTrue(preferences.getBoolean(HookConfig.KEY_STANDALONE_HC_ENABLED, false));
+    }
+
+    @Test
+    @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
     public void providerAndExperimentalMasterCannotChangeDuringSyncOrRestoration() {
         assertTrue(preferences.edit()
                 .putString(HookConfig.KEY_STEP_MODE, HookConfig.MODE_HEALTH_CONNECT)
@@ -616,7 +797,7 @@ public final class HookSettingsActivityTest {
         ((MaterialButtonToggleGroup) activity.findViewById(R.id.step_mode_group)).check(R.id.mode_health);
         ((TextInputEditText) activity.findViewById(R.id.step_count_input)).setText("5678");
         AlertDialog dialog = openAppSettings(activity);
-        ((MaterialSwitch) dialog.findViewById(R.id.disable_dynamic_colors_switch)).performClick();
+        ((MaterialSwitch) dialog.findViewById(R.id.use_dynamic_colors_switch)).performClick();
         assertTrue(preferences.getBoolean(HookConfig.KEY_DISABLE_DYNAMIC_COLORS, false));
         assertSame(activity, controller.get());
 
@@ -632,8 +813,8 @@ public final class HookSettingsActivityTest {
                 .getText().toString());
 
         dialog = openAppSettings(recreated);
-        MaterialSwitch colors = dialog.findViewById(R.id.disable_dynamic_colors_switch);
-        assertTrue(colors.isChecked());
+        MaterialSwitch colors = dialog.findViewById(R.id.use_dynamic_colors_switch);
+        assertFalse(colors.isChecked());
         colors.performClick();
         dialog.dismiss();
         ShadowLooper.idleMainLooper();
@@ -710,6 +891,17 @@ public final class HookSettingsActivityTest {
         assertTrue(activity.findViewById(R.id.health_action_header).isShown());
         assertTrue(activity.findViewById(R.id.health_settings) instanceof MaterialButton);
         assertFalse(activity.findViewById(R.id.health_settings).isEnabled());
+        assertActionCardFollowsStepControls(activity);
+
+        MaterialButtonToggleGroup modes = activity.findViewById(R.id.step_mode_group);
+        modes.check(R.id.mode_recording);
+        assertActionCardFollowsStepControls(activity);
+        assertEquals(activity.getString(R.string.save),
+                ((MaterialButton) activity.findViewById(R.id.save_button)).getText().toString());
+        assertEquals(View.GONE, activity.findViewById(R.id.health_settings).getVisibility());
+        modes.check(R.id.mode_health);
+        assertActionCardFollowsStepControls(activity);
+        assertTrue(activity.findViewById(R.id.health_settings).isShown());
 
         assertTrue(activity.findViewById(R.id.save_button).performClick());
         Intent download = ((ShadowActivity) Shadow.extract(activity)).getNextStartedActivity();
@@ -799,6 +991,40 @@ public final class HookSettingsActivityTest {
             for (int id : new int[]{R.id.save_button, R.id.health_settings}) {
                 MaterialButton button = activity.findViewById(id);
                 assertTrue(button.getHeight() >= Math.round(48 * density));
+                assertNotNull(button.getLayout());
+                int lines = button.getLayout().getLineCount();
+                assertTrue(lines > 0);
+                for (int line = 0; line < lines; line++) {
+                    assertEquals(0, button.getLayout().getEllipsisCount(line));
+                }
+                assertEquals(button.getText().length(), button.getLayout().getLineEnd(lines - 1));
+                assertTrue(button.getLayout().getHeight() <= button.getHeight()
+                        - button.getCompoundPaddingTop() - button.getCompoundPaddingBottom());
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f);
+        }
+    }
+
+    @Test
+    @Config(sdk = 33, qualifiers = "w320dp-h480dp")
+    public void modeLabelsCanGrowPastTheMinimumHeightWithLargeSystemFonts() {
+        RuntimeEnvironment.setFontScale(2.0f);
+        try {
+            HookSettingsActivity activity = start(null);
+            dismissStartupReminder();
+            View root = activity.findViewById(R.id.settings_root);
+            float density = activity.getResources().getDisplayMetrics().density;
+            int width = Math.round(320 * density);
+            int height = Math.round(480 * density);
+            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, width, height);
+
+            for (int id : new int[]{R.id.mode_health, R.id.mode_recording}) {
+                MaterialButton button = activity.findViewById(id);
+                assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, button.getLayoutParams().height);
+                assertTrue(button.getHeight() >= Math.round(64 * density));
                 assertNotNull(button.getLayout());
                 int lines = button.getLayout().getLineCount();
                 assertTrue(lines > 0);
@@ -950,7 +1176,45 @@ public final class HookSettingsActivityTest {
         assertEquals(View.VISIBLE, warning.getVisibility());
         input.setText("");
         assertEquals(View.GONE, warning.getVisibility());
-        assertTrue(activity.findViewById(R.id.step_time_zone_notice).isShown());
+        assertTrue(activity.findViewById(R.id.step_details_button).isShown());
+    }
+
+    @Test
+    @Config(shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void stepDetailsKeepLongExplanationsOutOfTheFormAndPreserveBothModesGuidance() {
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        TextInputLayout inputLayout = activity.findViewById(R.id.step_count_layout);
+        assertEquals(activity.getString(R.string.recording_step_helper), inputLayout.getHelperText());
+        assertEquals(View.GONE, activity.findViewById(R.id.step_limit_warning).getVisibility());
+        assertTrue(activity.findViewById(R.id.step_details_button).performClick());
+        AlertDialog details = (AlertDialog) ShadowDialog.getLatestDialog();
+        String message = ((TextView) details.findViewById(android.R.id.message)).getText().toString();
+        assertTrue(details.isShowing());
+        assertTrue(message.contains(activity.getString(R.string.step_limit_warning_details)));
+        assertTrue(message.contains(activity.getString(R.string.step_time_zone_notice)));
+        assertFalse(message.contains(activity.getString(R.string.health_step_explanation)));
+        details.dismiss();
+
+        ((MaterialButtonToggleGroup) activity.findViewById(R.id.step_mode_group)).check(R.id.mode_health);
+        dismissStartupReminder();
+        assertEquals(activity.getString(R.string.health_step_helper), inputLayout.getHelperText());
+        activity.findViewById(R.id.step_details_button).performClick();
+        details = (AlertDialog) ShadowDialog.getLatestDialog();
+        message = ((TextView) details.findViewById(android.R.id.message)).getText().toString();
+        assertTrue(message.contains(activity.getString(R.string.health_step_explanation)));
+        assertTrue(message.contains(activity.getString(R.string.step_limit_warning_details)));
+        assertTrue(message.contains(activity.getString(R.string.step_time_zone_notice)));
+        assertTrue(message.indexOf(activity.getString(R.string.step_time_zone_notice))
+                > message.indexOf(activity.getString(R.string.health_step_explanation)));
+        details.dismiss();
+
+        ((TextInputEditText) activity.findViewById(R.id.step_count_input)).setText("50001");
+        TextView inlineWarning = activity.findViewById(R.id.step_limit_warning);
+        assertEquals(View.VISIBLE, inlineWarning.getVisibility());
+        assertEquals(activity.getString(R.string.step_limit_warning), inlineWarning.getText().toString());
+        assertTrue(inlineWarning.getText().length()
+                < activity.getString(R.string.step_limit_warning_details).length());
     }
 
     @Test
@@ -1124,6 +1388,132 @@ public final class HookSettingsActivityTest {
         result.serviceInfo = service;
         packageManager.addResolveInfoForIntent(new Intent(
                 "androidx.health.ACTION_BIND_HEALTH_DATA_SERVICE").setPackage(application.packageName), result);
+    }
+
+    private void assertRecordingAdjustmentStates() {
+        assertTrue(preferences.edit()
+                .putBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, false)
+                .putBoolean(HookConfig.KEY_DISABLE_DYNAMIC_COLORS, true)
+                .putInt(HookConfig.KEY_STEP_COUNT, 400).commit());
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        MaterialSwitch stepOverride = activity.findViewById(R.id.step_hook_switch);
+        TextInputEditText input = activity.findViewById(R.id.step_count_input);
+        assertAdjustmentState(activity, false);
+
+        stepOverride.setChecked(true);
+        assertAdjustmentState(activity, true);
+        ((GridLayout) activity.findViewById(R.id.increment_buttons)).getChildAt(0).performClick();
+        assertEquals("401", input.getText().toString());
+
+        stepOverride.setChecked(false);
+        assertAdjustmentState(activity, false);
+        assertEquals("401", input.getText().toString());
+        stepOverride.setChecked(true);
+        assertAdjustmentState(activity, true);
+        ((GridLayout) activity.findViewById(R.id.decrement_buttons)).getChildAt(0).performClick();
+        assertEquals("400", input.getText().toString());
+    }
+
+    private void assertAdjustmentState(HookSettingsActivity activity, boolean enabled) {
+        TextInputEditText input = activity.findViewById(R.id.step_count_input);
+        assertEquals(enabled, input.isEnabled());
+        String draft = input.getText().toString();
+        int[] enabledState = {android.R.attr.state_enabled};
+        int[] disabledState = {-android.R.attr.state_enabled};
+        for (int gridId : new int[]{R.id.increment_buttons, R.id.decrement_buttons}) {
+            GridLayout grid = activity.findViewById(gridId);
+            boolean increment = gridId == R.id.increment_buttons;
+            int enabledBackground = MaterialColors.getColor(grid, increment
+                    ? com.google.android.material.R.attr.colorSecondaryContainer
+                    : com.google.android.material.R.attr.colorTertiaryContainer);
+            int enabledText = MaterialColors.getColor(grid, increment
+                    ? com.google.android.material.R.attr.colorOnSecondaryContainer
+                    : com.google.android.material.R.attr.colorOnTertiaryContainer);
+            assertEquals(6, grid.getChildCount());
+            for (int index = 0; index < grid.getChildCount(); index++) {
+                MaterialButton button = (MaterialButton) grid.getChildAt(index);
+                assertEquals(enabled, button.isEnabled());
+                ColorStateList backgrounds = button.getBackgroundTintList();
+                ColorStateList text = button.getTextColors();
+                assertNotNull(backgrounds);
+                assertTrue(backgrounds.isStateful());
+                assertTrue(text.isStateful());
+                assertEquals(enabledBackground, backgrounds.getColorForState(enabledState, 0));
+                assertEquals(enabledText, text.getColorForState(enabledState, 0));
+                int disabledBackground = backgrounds.getColorForState(disabledState, 0);
+                int disabledText = text.getColorForState(disabledState, 0);
+                assertNotEquals(enabledBackground, disabledBackground);
+                assertNotEquals(enabledText, disabledText);
+                assertEquals(enabled ? enabledBackground : disabledBackground,
+                        backgrounds.getColorForState(button.getDrawableState(), 0));
+                assertEquals(enabled ? enabledText : disabledText, button.getCurrentTextColor());
+                if (!enabled) {
+                    // A real tap respects View's enabled state; performClick() deliberately does not.
+                    dispatchTap(button);
+                    assertEquals(draft, input.getText().toString());
+                }
+            }
+        }
+    }
+
+    private void dispatchTap(View view) {
+        view.layout(0, 0, 100, 48);
+        long time = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, 50, 24, 0);
+        MotionEvent up = MotionEvent.obtain(time, time + 20, MotionEvent.ACTION_UP, 50, 24, 0);
+        try {
+            view.dispatchTouchEvent(down);
+            view.dispatchTouchEvent(up);
+            ShadowLooper.idleMainLooper();
+        } finally {
+            down.recycle();
+            up.recycle();
+        }
+    }
+
+    private void assertActionCardFollowsStepControls(HookSettingsActivity activity) {
+        ViewGroup content = activity.findViewById(R.id.settings_content);
+        View card = activity.findViewById(R.id.step_action_card);
+        assertSame(content, card.getParent());
+        boolean health = ((MaterialButtonToggleGroup) activity.findViewById(R.id.step_mode_group))
+                .getCheckedButtonId() == R.id.mode_health;
+        ViewGroup recording = activity.findViewById(R.id.recording_action_container);
+        assertSame(content, recording.getParent());
+        assertEquals(health ? View.VISIBLE : View.GONE, card.getVisibility());
+        assertEquals(health ? View.GONE : View.VISIBLE, recording.getVisibility());
+        assertSame(activity.findViewById(health ? R.id.health_action_content : R.id.recording_action_container),
+                activity.findViewById(R.id.save_button).getParent());
+        assertFalse(recording instanceof MaterialCardView);
+        int actionIndex = content.indexOfChild(health ? card : recording);
+        for (int precedingId : new int[]{R.id.step_count_layout,
+                R.id.increment_buttons, R.id.decrement_buttons}) {
+            View control = activity.findViewById(precedingId);
+            assertSame(content, control.getParent());
+            assertTrue(content.indexOfChild(control) < actionIndex);
+        }
+    }
+
+    private static void assertStatusIcon(HookSettingsActivity activity, int id, int colorAttribute) {
+        ImageView icon = activity.findViewById(id);
+        Drawable drawable = icon.getDrawable();
+        assertTrue(drawable instanceof VectorDrawable || drawable instanceof VectorDrawableCompat);
+        assertNotNull(ImageViewCompat.getImageTintList(icon));
+        assertEquals(MaterialColors.getColor(icon, colorAttribute),
+                ImageViewCompat.getImageTintList(icon).getDefaultColor());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, icon.getImportantForAccessibility());
+    }
+
+    private List<Intent> targetBroadcasts() {
+        ShadowApplication application = Shadow.extract(RuntimeEnvironment.getApplication());
+        List<Intent> results = new ArrayList<>();
+        for (Intent intent : application.getBroadcastIntents()) {
+            if (ConfigTransport.ACTION_APPLY_CONFIG.equals(intent.getAction())
+                    && ConfigTransport.TARGET_PACKAGE.equals(intent.getPackage())) {
+                results.add(intent);
+            }
+        }
+        return results;
     }
 
     private void dismissStartupReminder() {

@@ -2,13 +2,9 @@
 <resources>
     <string name="app_name">Fitness Hooks</string>
     <string name="app_desc">Health Connect Fix 與手機測量步數覆寫</string>
-    <string name="settings_title">fitness hook</string>
-    <string name="settings_title_version">fitness hook %1$s</string>
-    <string name="settings_subtitle">Make by lokey0905</string>
+    <string name="settings_title">Fitness Hooks</string>
+    <string name="settings_title_version">Fitness Hooks %1$s</string>
     <string name="device_info_title">系統資訊</string>
-    <string name="device_info_icon_passed" translatable="false">✓</string>
-    <string name="device_info_icon_failed" translatable="false">✕</string>
-    <string name="device_info_icon_unknown" translatable="false">△</string>
     <string name="device_info_model_label">裝置</string>
     <string name="device_info_model_format">%1$s %2$s</string>
     <string name="device_info_android_label">Android／SDK 版本</string>
@@ -33,20 +29,20 @@
     <string name="app_check_installed">已安裝</string>
     <string name="app_check_not_installed">未安裝（目前使用者）</string>
     <string name="app_check_unknown">無法判定</string>
-    <string name="app_check_explanation">檢查目前 Android 使用者的 App 安裝狀態，無須先開啟；HC 包含系統版或 App 版。</string>
+    <string name="app_check_explanation">檢查目前 Android 使用者的 App 安裝狀態，無須先開啟；Health Connect 包含系統版或 App 版。</string>
     <string name="diagnostics_expand">展開</string>
     <string name="diagnostics_collapse">收合</string>
     <string name="diagnostics_expanded">已展開</string>
     <string name="diagnostics_collapsed">已收合</string>
     <string name="app_settings_title">設定</string>
-    <string name="open_hc_title">開啟 HC</string>
+    <string name="open_hc_title">開啟 Health Connect</string>
     <string name="open_hc_app">App 版 Health Connect</string>
     <string name="open_hc_system">系統版 Health Connect</string>
     <string name="app_settings_done">完成</string>
     <string name="experimental_features">啟用實驗性功能</string>
     <string name="experimental_features_summary">顯示測試中的相容選項；關閉時停止套用並保留選擇。</string>
-    <string name="disable_dynamic_colors">停用動態色彩</string>
-    <string name="disable_dynamic_colors_summary">使用 App 原本配色；關閉此視窗後套用。</string>
+    <string name="use_dynamic_colors">使用動態色彩</string>
+    <string name="use_dynamic_colors_summary">支援時使用系統桌布配色；關閉則使用 App 綠色主題，關閉此視窗後套用。</string>
     <string name="about_title">關於此 App</string>
     <string name="about_version_format">%1$s (%2$d)</string>
     <string name="about_info">Health Connect 手動步數同步與 LSPosed 模組設定工具。</string>
@@ -64,9 +60,10 @@
     <string name="sdk_hook_unavailable">Android 14 以上無須啟用</string>
     <string name="sdk_hook_requires_health">請先安裝並啟用 Health Connect；目前無法使用相容模式。</string>
     <string name="standalone_hc">使用獨立版 Health Connect（實驗性）</string>
-    <string name="standalone_hc_summary">Android 14 以上改用獨立 HC，請在同一使用者安裝 HC App，並於 LSPosed 另勾選 Health Connect 與 Google Fit。需完成 HC 的使用情況存取及各 App 授權；資料不會從系統版自動轉移。切換後請重開 HC、Google Fit 與 Pikmin。</string>
+    <string name="standalone_hc_summary">Android 14 以上改用獨立版 Health Connect，請在同一使用者安裝其 App，並於 LSPosed 另勾選 Health Connect 與 Google Fit。需完成 Health Connect 的使用情況存取及各 App 授權；資料不會從系統版自動轉移。切換後請重開 Health Connect、Google Fit 與 Pikmin。</string>
     <string name="standalone_hc_older_android">Android 13 以下原本就使用獨立版 Health Connect，不需要此開關。</string>
-    <string name="standalone_hc_restart">設定已儲存；請確認 LSPosed 已勾選 Health Connect 與 Google Fit，再強制停止並重新開啟 HC、Google Fit 與 Pikmin。首次使用此模式，請在 Fit 重新啟用 HC 同步並完成授權。</string>
+    <string name="standalone_hc_restart_title">重新啟動相關 App</string>
+    <string name="standalone_hc_restart">設定已儲存；請確認 LSPosed 已勾選 Health Connect 與 Google Fit，再強制停止並重新開啟 Health Connect、Google Fit 與 Pikmin。首次使用此模式，請在 Google Fit 重新啟用 Health Connect 同步並完成授權。</string>
     <string name="standalone_hc_missing">已選用獨立版 Health Connect，請先安裝並啟用 APK，再完成授權。目前不會改用系統版。</string>
     <string name="standalone_hc_update_required">請更新或啟用獨立版 Health Connect，再重新授權。目前不會改用系統版。</string>
     <string name="standalone_hc_unavailable">獨立版 Health Connect 在目前環境無法使用，請確認 APK 是否可正常開啟及授權。目前不會改用系統版。</string>
@@ -78,6 +75,11 @@
     <string name="acknowledge">知道了</string>
     <string name="cancel">取消</string>
     <string name="health_step_count">目前小時的手動步數</string>
+    <string name="health_step_helper">目前小時的手動步數，非今日總步數。</string>
+    <string name="recording_step_helper">開關立即生效；修改步數後請按儲存。</string>
+    <string name="step_details_title">步數與時區說明</string>
+    <string name="step_details_more">了解更多</string>
+    <string name="recording_step_explanation">只改寫目標 App 的手機測量查詢回傳值，不會寫入 Google Fit 或 Health Connect。覆寫開關會立即儲存；修改步數後，請按「儲存步數」更新回傳值。</string>
     <string name="health_step_explanation">僅更新本 App 在目前小時的手動步數；重複同步不會累加，輸入 0 可清除這筆紀錄，其他來源不受影響。切換到下一小時後重新開始。這不是 Health Connect 的今日總步數。</string>
     <string name="health_hour_format">時段：%1$s（%2$s，裝置當地時間）</string>
     <string name="health_hour_changed">已進入新的小時，請重新確認步數後再同步。</string>
@@ -97,7 +99,7 @@
     <string name="health_missing">Android 13 以下需先安裝並啟用 Health Connect。目前已停用 SDK 相容模式；請完成安裝與授權後再選用目標 App 的 Health Connect 模式。</string>
     <string name="health_update_required">Health Connect 需要更新或啟用後才能同步。</string>
     <string name="health_work_profile_unsupported">Health Connect 不支援受管理的工作資料夾；即使能完成授權，也可能無法寫入資料。</string>
-    <string name="health_profile_unsupported">Health Connect SDK 回報目前的雙開／資料夾環境不可用。能開啟系統的 HC 設定，不代表此 App 可存取資料。</string>
+    <string name="health_profile_unsupported">Health Connect SDK 回報目前的雙開／資料夾環境不可用。能開啟系統的 Health Connect 設定，不代表此 App 可存取資料。</string>
     <string name="health_unavailable">此裝置或使用者環境無法使用 Health Connect；安裝獨立 APK 不一定能解決系統服務限制。</string>
     <string name="health_failed">Health Connect 操作失敗，請確認服務狀態後重試。</string>
     <string name="health_no_handler">找不到可開啟此頁面的 App。</string>
@@ -109,20 +111,21 @@
     <string name="health_privacy_title">Health Connect 資料使用說明</string>
     <string name="health_privacy_body">Fitness Hooks 只要求寫入步數權限。按下同步後，會將你輸入的步數，以本 App 為來源、手動輸入的方式，寫入裝置的 Health Connect。\n\n本功能不讀取其他 App 的健康紀錄、不在背景自動同步，也不將健康紀錄上傳至開發者伺服器。已獲你授權的其他 App 可以從 Health Connect 讀取這些紀錄。\n\n同一小時重複同步會更新本 App 的紀錄；0 會刪除本 App 在該小時的步數紀錄。其他來源的資料不受影響。\n\n你可以在 Health Connect 隨時撤銷權限或刪除本 App 寫入的資料。資料存取範圍由系統、Health Connect 與授權決定；雙開空間是否共用主空間資料，依裝置實作而定。</string>
     <string name="step_hook">覆寫手機測量步數</string>
-    <string name="step_hook_summary">套用至 Recording API on mobile 查詢結果</string>
+    <string name="step_hook_summary">切換後立即儲存，套用至 Recording API on mobile 查詢結果</string>
     <string name="step_count">目前時段回傳步數</string>
     <string name="step_unit">步</string>
     <string name="step_limit_warning_title">超過 50,000 步</string>
-    <string name="step_limit_warning">目前輸入已超過 50,000 步。Pikmin Bloom 的盆栽背包花苗每日最多採計 50,000 步，超過後須等隔天；這不是整個遊戲總步數的上限。\n\n此欄位是目前時段的步數，本 App 未讀取今日累計，請一併留意其他時段及來源的步數。</string>
+    <string name="step_limit_warning">目前輸入超過 50,000 步，請留意每日採計上限。</string>
+    <string name="step_limit_warning_details">Pikmin Bloom 的盆栽背包花苗每日最多採計 50,000 步，超過後須等隔天；這不是整個遊戲總步數的上限。\n\n此欄位是目前時段的步數，本 App 未讀取今日累計，請一併留意其他時段及來源的步數。</string>
     <string name="step_time_zone_notice">時區提醒：跨時區移動或變更裝置時區後，請確認日期、時段及同步結果。對遊戲步數歸屬與每日上限重置的影響尚未確認。</string>
     <string name="step_limit_edit">返回修改</string>
     <string name="step_limit_continue">仍要繼續</string>
-    <string name="quick_add">➕ 增加步數</string>
-    <string name="quick_subtract">➖ 回退步數</string>
+    <string name="quick_add">增加步數</string>
+    <string name="quick_subtract">回退步數</string>
     <string name="step_add_format">+%1$d</string>
-    <string name="step_subtract_format">-%1$d</string>
-    <string name="save">儲存設定</string>
+    <string name="step_subtract_format">−%1$d</string>
+    <string name="save">儲存步數</string>
     <string name="saved">設定已儲存並送出。</string>
     <string name="save_failed">設定儲存失敗</string>
-    <string name="invalid_step_count">步數必須介於 0 到 1000000</string>
+    <string name="invalid_step_count">步數必須介於 0 到 1,000,000</string>
 </resources>

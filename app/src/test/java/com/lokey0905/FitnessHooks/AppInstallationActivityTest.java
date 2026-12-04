@@ -10,13 +10,19 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
+import android.widget.ImageView;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.VectorDrawable;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.ViewCompat;
+import androidx.core.widget.ImageViewCompat;
+import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.color.MaterialColors;
 
 import org.junit.After;
 import org.junit.Before;
@@ -207,9 +213,9 @@ public final class AppInstallationActivityTest {
         HookSettingsActivity activity = start(null);
         assertVisibility(R.id.app_check_details, View.VISIBLE);
         assertVisibility(R.id.compatibility_check_details, View.GONE);
-        assertText(R.id.app_fit_icon, R.string.device_info_icon_passed);
-        assertText(R.id.app_hc_icon, R.string.device_info_icon_failed);
-        assertText(R.id.app_pikmin_icon, R.string.device_info_icon_failed);
+        assertStatusIcon(R.id.app_fit_icon, androidx.appcompat.R.attr.colorPrimary);
+        assertStatusIcon(R.id.app_hc_icon, androidx.appcompat.R.attr.colorError);
+        assertStatusIcon(R.id.app_pikmin_icon, androidx.appcompat.R.attr.colorError);
         assertText(R.id.app_hc_result, R.string.app_check_not_installed);
         assertText(R.id.app_pikmin_result, R.string.app_check_not_installed);
 
@@ -218,7 +224,7 @@ public final class AppInstallationActivityTest {
         activity.findViewById(R.id.app_check_refresh).performClick();
         assertVisibility(R.id.app_check_details, View.GONE);
         assertText(R.id.app_hc_result, R.string.app_check_installed);
-        assertText(R.id.app_pikmin_icon, R.string.device_info_icon_passed);
+        assertStatusIcon(R.id.app_pikmin_icon, androidx.appcompat.R.attr.colorPrimary);
     }
 
     @Test
@@ -232,7 +238,7 @@ public final class AppInstallationActivityTest {
         assertText(R.id.compatibility_check_summary, R.string.hc_probe_unknown);
         assertText(R.id.hc_is_supported_result, R.string.hc_probe_unknown);
         assertText(R.id.app_hc_result, R.string.app_check_unknown);
-        assertText(R.id.app_hc_icon, R.string.device_info_icon_unknown);
+        assertStatusIcon(R.id.app_hc_icon, com.google.android.material.R.attr.colorTertiary);
 
         ProbeShadow.osSupported = false;
         resumeAgain();
@@ -245,7 +251,7 @@ public final class AppInstallationActivityTest {
         assertVisibility(R.id.app_check_details, View.VISIBLE);
         assertText(R.id.app_hc_result, R.string.app_check_unknown);
         assertText(R.id.app_pikmin_result, R.string.app_check_not_installed);
-        assertText(R.id.app_pikmin_icon, R.string.device_info_icon_failed);
+        assertStatusIcon(R.id.app_pikmin_icon, androidx.appcompat.R.attr.colorError);
     }
 
     @Test
@@ -330,6 +336,16 @@ public final class AppInstallationActivityTest {
         HookSettingsActivity activity = controller.get();
         assertEquals(activity.getString(expectedString),
                 ((TextView) activity.findViewById(id)).getText().toString());
+    }
+
+    private void assertStatusIcon(int id, int colorAttribute) {
+        ImageView icon = controller.get().findViewById(id);
+        Drawable drawable = icon.getDrawable();
+        assertTrue(drawable instanceof VectorDrawable || drawable instanceof VectorDrawableCompat);
+        assertNotNull(ImageViewCompat.getImageTintList(icon));
+        assertEquals(MaterialColors.getColor(icon, colorAttribute),
+                ImageViewCompat.getImageTintList(icon).getDefaultColor());
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, icon.getImportantForAccessibility());
     }
 
     private void assertAllRowsPresent() {

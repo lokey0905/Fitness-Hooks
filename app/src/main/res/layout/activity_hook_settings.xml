@@ -16,7 +16,6 @@
         android:paddingEnd="8dp"
         app:buttonGravity="center_vertical"
         app:menu="@menu/hook_settings_actions"
-        app:subtitle="@string/settings_subtitle"
         app:title="@string/settings_title" />
 
     <ScrollView
@@ -181,15 +180,14 @@
                             android:orientation="horizontal"
                             android:paddingVertical="4dp">
 
-                            <TextView
+                            <androidx.appcompat.widget.AppCompatImageView
                                 android:id="@+id/hc_is_supported_icon"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:contentDescription="@null"
                                 android:importantForAccessibility="no"
-                                android:minWidth="24dp"
-                                android:text="@string/device_info_icon_unknown"
-                                android:textAppearance="?attr/textAppearanceTitleMedium" />
+                                app:srcCompat="@drawable/ic_help_outline"
+                                app:tint="?attr/colorTertiary" />
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -222,15 +220,14 @@
                             android:orientation="horizontal"
                             android:paddingVertical="4dp">
 
-                            <TextView
+                            <androidx.appcompat.widget.AppCompatImageView
                                 android:id="@+id/hc_os_supports_icon"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:contentDescription="@null"
                                 android:importantForAccessibility="no"
-                                android:minWidth="24dp"
-                                android:text="@string/device_info_icon_unknown"
-                                android:textAppearance="?attr/textAppearanceTitleMedium" />
+                                app:srcCompat="@drawable/ic_help_outline"
+                                app:tint="?attr/colorTertiary" />
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -310,15 +307,14 @@
                             android:orientation="horizontal"
                             android:paddingVertical="6dp">
 
-                            <TextView
+                            <androidx.appcompat.widget.AppCompatImageView
                                 android:id="@+id/app_fit_icon"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:contentDescription="@null"
                                 android:importantForAccessibility="no"
-                                android:minWidth="24dp"
-                                android:text="@string/device_info_icon_unknown"
-                                android:textAppearance="?attr/textAppearanceTitleMedium" />
+                                app:srcCompat="@drawable/ic_help_outline"
+                                app:tint="?attr/colorTertiary" />
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -353,15 +349,14 @@
                             android:orientation="horizontal"
                             android:paddingVertical="6dp">
 
-                            <TextView
+                            <androidx.appcompat.widget.AppCompatImageView
                                 android:id="@+id/app_hc_icon"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:contentDescription="@null"
                                 android:importantForAccessibility="no"
-                                android:minWidth="24dp"
-                                android:text="@string/device_info_icon_unknown"
-                                android:textAppearance="?attr/textAppearanceTitleMedium" />
+                                app:srcCompat="@drawable/ic_help_outline"
+                                app:tint="?attr/colorTertiary" />
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -396,15 +391,14 @@
                             android:orientation="horizontal"
                             android:paddingVertical="6dp">
 
-                            <TextView
+                            <androidx.appcompat.widget.AppCompatImageView
                                 android:id="@+id/app_pikmin_icon"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:contentDescription="@null"
                                 android:importantForAccessibility="no"
-                                android:minWidth="24dp"
-                                android:text="@string/device_info_icon_unknown"
-                                android:textAppearance="?attr/textAppearanceTitleMedium" />
+                                app:srcCompat="@drawable/ic_help_outline"
+                                app:tint="?attr/colorTertiary" />
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -504,7 +498,8 @@
                     android:id="@+id/mode_health"
                     style="?attr/materialButtonOutlinedStyle"
                     android:layout_width="0dp"
-                    android:layout_height="64dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="64dp"
                     android:layout_weight="1"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
@@ -516,7 +511,8 @@
                     android:id="@+id/mode_recording"
                     style="?attr/materialButtonOutlinedStyle"
                     android:layout_width="0dp"
-                    android:layout_height="64dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="64dp"
                     android:layout_weight="1"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
@@ -630,88 +626,6 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/step_action_card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <LinearLayout
-                            android:id="@+id/health_action_header"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:visibility="gone">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <androidx.appcompat.widget.AppCompatImageView
-                                    android:layout_width="24dp"
-                                    android:layout_height="24dp"
-                                    android:contentDescription="@null"
-                                    android:importantForAccessibility="no"
-                                    app:srcCompat="@drawable/ic_health_connect_outline"
-                                    app:tint="?attr/colorPrimary" />
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="12dp"
-                                    android:layout_weight="1"
-                                    android:accessibilityHeading="true"
-                                    android:text="@string/health_actions_title"
-                                    android:textAppearance="?attr/textAppearanceTitleMedium" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:id="@+id/health_status"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:layout_marginBottom="12dp"
-                                android:accessibilityLiveRegion="polite"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/save_button"
-                            style="@style/Widget.Material3.Button"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:minHeight="56dp"
-                            android:paddingVertical="12dp"
-                            android:text="@string/save"
-                            android:textAppearance="?attr/textAppearanceLabelLarge"
-                            android:textAllCaps="false" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/health_settings"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:minHeight="48dp"
-                            android:paddingVertical="12dp"
-                            android:text="@string/health_settings"
-                            android:textAllCaps="false"
-                            android:visibility="gone" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
             </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView
@@ -767,6 +681,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
                 android:hint="@string/step_count"
+                app:helperText="@string/recording_step_helper"
                 app:suffixText="@string/step_unit">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -788,16 +703,6 @@
                 android:visibility="gone" />
 
             <TextView
-                android:id="@+id/health_step_explanation"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/health_step_explanation"
-                android:textAppearance="?attr/textAppearanceBodySmall"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:visibility="gone" />
-
-            <TextView
                 android:id="@+id/step_limit_warning"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -808,21 +713,41 @@
                 android:textColor="?attr/colorError"
                 android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/step_time_zone_notice"
-                android:layout_width="match_parent"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/step_details_button"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/step_time_zone_notice"
-                android:textAppearance="?attr/textAppearanceBodySmall"
-                android:textColor="?attr/colorOnSurfaceVariant" />
+                android:layout_gravity="start"
+                android:minHeight="48dp"
+                android:text="@string/step_details_more"
+                android:textAllCaps="false"
+                app:icon="@drawable/ic_info_outline" />
 
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:text="@string/quick_add"
-                android:textAppearance="?attr/textAppearanceTitleSmall" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_add"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:accessibilityHeading="true"
+                    android:text="@string/quick_add"
+                    android:textAppearance="?attr/textAppearanceTitleSmall" />
+            </LinearLayout>
 
             <GridLayout
                 android:id="@+id/increment_buttons"
@@ -833,12 +758,30 @@
                 android:orientation="horizontal"
                 android:rowCount="2" />
 
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="@string/quick_subtract"
-                android:textAppearance="?attr/textAppearanceTitleSmall" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_remove"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:accessibilityHeading="true"
+                    android:text="@string/quick_subtract"
+                    android:textAppearance="?attr/textAppearanceTitleSmall" />
+            </LinearLayout>
 
             <GridLayout
                 android:id="@+id/decrement_buttons"
@@ -848,6 +791,97 @@
                 android:columnCount="3"
                 android:orientation="horizontal"
                 android:rowCount="2" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/step_action_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:id="@+id/health_action_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:id="@+id/health_action_header"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_health_connect_outline"
+                                app:tint="?attr/colorPrimary" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp"
+                                android:layout_weight="1"
+                                android:accessibilityHeading="true"
+                                android:text="@string/health_actions_title"
+                                android:textAppearance="?attr/textAppearanceTitleMedium" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/health_status"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:layout_marginBottom="12dp"
+                            android:accessibilityLiveRegion="polite"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/save_button"
+                        style="@style/Widget.Material3.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="56dp"
+                        android:paddingVertical="12dp"
+                        android:text="@string/save"
+                        android:textAppearance="?attr/textAppearanceLabelLarge"
+                        android:textAllCaps="false" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/health_settings"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:minHeight="48dp"
+                        android:paddingVertical="12dp"
+                        android:text="@string/health_settings"
+                        android:textAllCaps="false"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <LinearLayout
+                android:id="@+id/recording_action_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
 
         </LinearLayout>
     </ScrollView>

@@ -16,6 +16,7 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.GridLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,6 +24,7 @@ import android.widget.Toast;
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -61,6 +63,7 @@ public final class HookSettingsActivity extends ComponentActivity {
     private boolean changingSdkHook;
     private boolean standaloneHcAllowed;
     private boolean changingStandaloneHc;
+    private boolean changingStepHook;
     private boolean recreatingForTheme;
     private final HealthConnectSteps healthConnect = new HealthConnectSteps();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -150,6 +153,7 @@ public final class HookSettingsActivity extends ComponentActivity {
                 R.id.app_check_arrow, savedInstanceState != null
                         && savedInstanceState.getBoolean("app_checks_expanded", false));
         findViewById(R.id.app_check_refresh).setOnClickListener(view -> refreshAppChecks());
+        findViewById(R.id.step_details_button).setOnClickListener(view -> showStepDetails());
         permissionLauncher = registerForActivityResult(
                 HealthConnectSteps.permissionContract(), granted -> {
                     refreshEnvironment();
@@ -164,7 +168,7 @@ public final class HookSettingsActivity extends ComponentActivity {
         addAdjustmentButtons(findViewById(R.id.decrement_buttons), false);
 
         stepHookSwitch.setOnCheckedChangeListener(
-                (button, checked) -> updateModeViews()
+                (button, checked) -> saveStepHookChoice(checked)
         );
         sdkHookSwitch.setOnCheckedChangeListener((button, checked) -> saveSdkHookChoice(checked));
         standaloneHcSwitch.setOnCheckedChangeListener(
@@ -240,12 +244,12 @@ public final class HookSettingsActivity extends ComponentActivity {
                 HookConfig.DEFAULT_DISABLE_DYNAMIC_COLORS);
         bindPreferenceSwitch(content.findViewById(R.id.experimental_features_switch),
                 HookConfig.KEY_EXPERIMENTAL_FEATURES_ENABLED,
-                HookConfig.DEFAULT_EXPERIMENTAL_FEATURES_ENABLED, () -> !busy && !restoringSync,
+                HookConfig.DEFAULT_EXPERIMENTAL_FEATURES_ENABLED, false, () -> !busy && !restoringSync,
                 () -> refreshProviderChoice(Build.VERSION.SDK_INT >= 34 && preferences().getBoolean(
                         HookConfig.KEY_STANDALONE_HC_ENABLED, HookConfig.DEFAULT_STANDALONE_HC_ENABLED)));
-        bindPreferenceSwitch(content.findViewById(R.id.disable_dynamic_colors_switch),
+        bindPreferenceSwitch(content.findViewById(R.id.use_dynamic_colors_switch),
                 HookConfig.KEY_DISABLE_DYNAMIC_COLORS,
-                HookConfig.DEFAULT_DISABLE_DYNAMIC_COLORS, () -> true, () -> {});
+                HookConfig.DEFAULT_DISABLE_DYNAMIC_COLORS, true, () -> true, () -> {});
         showSettingsDialog(new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.app_settings_title)
                 .setView(content)
@@ -260,20 +264,21 @@ public final class HookSettingsActivity extends ComponentActivity {
     }
 
     private void bindPreferenceSwitch(MaterialSwitch toggle, String key, boolean defaultValue,
-            BooleanSupplier canChange, Runnable onChanged) {
-        toggle.setChecked(preferences().getBoolean(key, defaultValue));
+            boolean invertStoredValue, BooleanSupplier canChange, Runnable onChanged) {
+        toggle.setChecked(preferences().getBoolean(key, defaultValue) != invertStoredValue);
         toggle.setEnabled(canChange.getAsBoolean());
         boolean[] restoring = {false};
         toggle.setOnCheckedChangeListener((button, checked) -> {
             if (restoring[0]) {
                 return;
             }
-            if (canChange.getAsBoolean() && persistBooleanChoice(key, defaultValue, checked)) {
+            if (canChange.getAsBoolean()
+                    && persistBooleanChoice(key, defaultValue, checked != invertStoredValue)) {
                 onChanged.run();
             } else {
                 restoring[0] = true;
                 try {
-                    toggle.setChecked(preferences().getBoolean(key, defaultValue));
+                    toggle.setChecked(preferences().getBoolean(key, defaultValue) != invertStoredValue);
                 } finally {
                     restoring[0] = false;
                 }
@@ -353,7 +358,7 @@ public final class HookSettingsActivity extends ComponentActivity {
         }
         setSdkHookChecked(snapshot.sdkHookEnabled);
         setStandaloneHcChecked(snapshot.standaloneHcEnabled);
-        stepHookSwitch.setChecked(preferences().getBoolean(
+        setStepHookChecked(preferences().getBoolean(
                 HookConfig.KEY_STEP_HOOK_ENABLED, HookConfig.DEFAULT_STEP_HOOK_ENABLED
         ));
         modeGroup.check(healthMode() ? R.id.mode_health : R.id.mode_recording);
@@ -421,15 +426,19 @@ public final class HookSettingsActivity extends ComponentActivity {
     protected void onRestoreInstanceState(Bundle savedInstanceState) {
         changingSdkHook = true;
         changingStandaloneHc = true;
+        changingStepHook = true;
         try {
             super.onRestoreInstanceState(savedInstanceState);
         } finally {
             changingSdkHook = false;
             changingStandaloneHc = false;
+            changingStepHook = false;
         }
         HookConfig.Snapshot snapshot = ConfigTransport.readModuleSettings(this);
         setSdkHookChecked(snapshot.sdkHookEnabled);
         setStandaloneHcChecked(snapshot.standaloneHcEnabled);
+        setStepHookChecked(preferences().getBoolean(
+                HookConfig.KEY_STEP_HOOK_ENABLED, HookConfig.DEFAULT_STEP_HOOK_ENABLED));
         // Drafts carry their original hour; restored view text must not undo rollover handling.
         stepCountInput.setText(healthMode() ? healthDraft : recordingDraft);
         refreshHour();
@@ -611,6 +620,30 @@ public final class HookSettingsActivity extends ComponentActivity {
         refreshCompatibilityChecks();
     }
 
+    private void setStepHookChecked(boolean checked) {
+        changingStepHook = true;
+        try {
+            stepHookSwitch.setChecked(checked);
+        } finally {
+            changingStepHook = false;
+        }
+    }
+
+    private void saveStepHookChoice(boolean checked) {
+        if (changingStepHook) return;
+        boolean previous = preferences().getBoolean(
+                HookConfig.KEY_STEP_HOOK_ENABLED, HookConfig.DEFAULT_STEP_HOOK_ENABLED);
+        if (busy || restoringSync || !persistBooleanChoice(HookConfig.KEY_STEP_HOOK_ENABLED,
+                HookConfig.DEFAULT_STEP_HOOK_ENABLED, checked)) {
+            setStepHookChecked(previous);
+            updateModeViews();
+            return;
+        }
+        // Toggling the override applies only the flag, never the unsaved step draft.
+        ConfigTransport.publishToTarget(this, ConfigTransport.readModuleSettings(this));
+        updateModeViews();
+    }
+
     private boolean experimentalFeaturesEnabled() {
         return preferences().getBoolean(HookConfig.KEY_EXPERIMENTAL_FEATURES_ENABLED,
                 HookConfig.DEFAULT_EXPERIMENTAL_FEATURES_ENABLED);
@@ -644,7 +677,10 @@ public final class HookSettingsActivity extends ComponentActivity {
         rememberDraft();
         refreshEnvironment();
         if (notifyRestart) {
-            Toast.makeText(this, R.string.standalone_hc_restart, Toast.LENGTH_LONG).show();
+            showSettingsDialog(new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.standalone_hc_restart_title)
+                    .setMessage(R.string.standalone_hc_restart)
+                    .setPositiveButton(R.string.acknowledge, null));
         }
     }
 
@@ -691,15 +727,10 @@ public final class HookSettingsActivity extends ComponentActivity {
         } catch (RuntimeException | LinkageError ignored) {
             passed = null;
         }
-        int icon = passed == null ? R.string.device_info_icon_unknown
-                : passed ? R.string.device_info_icon_passed : R.string.device_info_icon_failed;
-        int color = passed == null ? com.google.android.material.R.attr.colorTertiary
-                : passed ? androidx.appcompat.R.attr.colorPrimary : androidx.appcompat.R.attr.colorError;
-        TextView iconView = findViewById(iconId);
+        CheckState state = passed == null ? CheckState.UNKNOWN
+                : passed ? CheckState.PASSED : CheckState.FAILED;
         TextView resultView = findViewById(resultId);
-        int statusColor = MaterialColors.getColor(iconView, color);
-        iconView.setText(icon);
-        iconView.setTextColor(statusColor);
+        int statusColor = setDiagnosticIcon(iconId, state);
         resultView.setText(passed == null ? R.string.hc_probe_unknown
                 : passed ? R.string.hc_probe_passed : R.string.hc_probe_failed);
         resultView.setTextColor(statusColor);
@@ -759,6 +790,15 @@ public final class HookSettingsActivity extends ComponentActivity {
                 : com.google.android.material.R.attr.colorTertiary;
     }
 
+    private int setDiagnosticIcon(int id, CheckState state) {
+        ImageView icon = findViewById(id);
+        int color = MaterialColors.getColor(icon, diagnosticColor(state));
+        icon.setImageResource(state == CheckState.PASSED ? R.drawable.ic_check_circle
+                : state == CheckState.FAILED ? R.drawable.ic_error_outline : R.drawable.ic_help_outline);
+        icon.setImageTintList(ColorStateList.valueOf(color));
+        return color;
+    }
+
     private void setInstallationResult(String packageName, AppInstallation.State state) {
         int iconId;
         int resultId;
@@ -772,15 +812,10 @@ public final class HookSettingsActivity extends ComponentActivity {
             iconId = R.id.app_pikmin_icon;
             resultId = R.id.app_pikmin_result;
         }
-        TextView icon = findViewById(iconId);
         TextView result = findViewById(resultId);
         CheckState status = state == AppInstallation.State.INSTALLED ? CheckState.PASSED
                 : state == AppInstallation.State.NOT_INSTALLED ? CheckState.FAILED : CheckState.UNKNOWN;
-        int color = MaterialColors.getColor(icon, diagnosticColor(status));
-        icon.setText(status == CheckState.PASSED ? R.string.device_info_icon_passed
-                : status == CheckState.FAILED ? R.string.device_info_icon_failed
-                : R.string.device_info_icon_unknown);
-        icon.setTextColor(color);
+        int color = setDiagnosticIcon(iconId, status);
         result.setText(state == AppInstallation.State.INSTALLED ? R.string.app_check_installed
                 : state == AppInstallation.State.NOT_INSTALLED ? R.string.app_check_not_installed
                 : R.string.app_check_unknown);
@@ -804,11 +839,10 @@ public final class HookSettingsActivity extends ComponentActivity {
 
     private void updateModeViews() {
         boolean health = healthMode();
-        positionActionCard(health);
+        positionPrimaryAction(health);
         findViewById(R.id.health_controls).setVisibility(health ? View.VISIBLE : View.GONE);
         findViewById(R.id.recording_controls).setVisibility(health ? View.GONE : View.VISIBLE);
         findViewById(R.id.health_hour).setVisibility(health ? View.VISIBLE : View.GONE);
-        findViewById(R.id.health_step_explanation).setVisibility(health ? View.VISIBLE : View.GONE);
         findViewById(R.id.health_action_header).setVisibility(health ? View.VISIBLE : View.GONE);
         findViewById(R.id.health_settings).setVisibility(health ? View.VISIBLE : View.GONE);
         findViewById(R.id.standalone_hc_card).setVisibility(
@@ -832,6 +866,8 @@ public final class HookSettingsActivity extends ComponentActivity {
         boolean available = availability == HealthConnectSteps.Availability.AVAILABLE;
         setStepControlsEnabled(!working && (health ? available : stepHookSwitch.isChecked()));
         stepCountLayout.setHint(getString(health ? R.string.health_step_count : R.string.step_count));
+        stepCountLayout.setHelperText(getString(health
+                ? R.string.health_step_helper : R.string.recording_step_helper));
         int actionTitle = R.string.save;
         if (health) {
             if (working) {
@@ -857,15 +893,18 @@ public final class HookSettingsActivity extends ComponentActivity {
         settings.setEnabled(!working && available);
     }
 
-    private void positionActionCard(boolean health) {
-        View card = findViewById(R.id.step_action_card);
-        LinearLayout parent = findViewById(health ? R.id.health_controls : R.id.settings_content);
-        if (card.getParent() == parent) return;
-        ((ViewGroup) card.getParent()).removeView(card);
-        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.getLayoutParams();
-        params.topMargin = health ? 0 : dp(24);
-        params.bottomMargin = health ? dp(12) : 0;
-        parent.addView(card, params);
+    private void positionPrimaryAction(boolean health) {
+        LinearLayout parent = findViewById(health
+                ? R.id.health_action_content : R.id.recording_action_container);
+        if (saveButton.getParent() != parent) {
+            ((ViewGroup) saveButton.getParent()).removeView(saveButton);
+            int index = health ? parent.indexOfChild(findViewById(R.id.health_settings))
+                    : parent.getChildCount();
+            parent.addView(saveButton, index, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        findViewById(R.id.step_action_card).setVisibility(health ? View.VISIBLE : View.GONE);
+        findViewById(R.id.recording_action_container).setVisibility(health ? View.GONE : View.VISIBLE);
     }
 
     private boolean downloadAvailable() {
@@ -966,7 +1005,7 @@ public final class HookSettingsActivity extends ComponentActivity {
         long expectedHour = healthHour;
         showSettingsDialog(new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.step_limit_warning_title)
-                .setMessage(getString(R.string.step_limit_warning) + "\n\n"
+                .setMessage(getString(R.string.step_limit_warning_details) + "\n\n"
                         + getString(R.string.step_time_zone_notice))
                 .setNegativeButton(R.string.step_limit_edit, (dialog, which) -> stepCountInput.requestFocus())
                 .setPositiveButton(R.string.step_limit_continue, (dialog, which) -> {
@@ -982,6 +1021,16 @@ public final class HookSettingsActivity extends ComponentActivity {
                         saveSettings(true);
                     }
                 }));
+    }
+
+    private void showStepDetails() {
+        String explanation = getString(healthMode()
+                ? R.string.health_step_explanation : R.string.recording_step_explanation);
+        showSettingsDialog(new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.step_details_title)
+                .setMessage(explanation + "\n\n" + getString(R.string.step_limit_warning_details)
+                        + "\n\n" + getString(R.string.step_time_zone_notice))
+                .setPositiveButton(R.string.acknowledge, null));
     }
 
     private void saveSettings(boolean stepLimitConfirmed) {
@@ -1011,9 +1060,7 @@ public final class HookSettingsActivity extends ComponentActivity {
             return;
         }
 
-        SharedPreferences.Editor editor = preferences()
-                .edit()
-                .putBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, stepHookSwitch.isChecked());
+        SharedPreferences.Editor editor = preferences().edit();
         if (!healthMode()) {
             editor.putInt(HookConfig.KEY_STEP_COUNT, stepCount);
         }
@@ -1075,21 +1122,32 @@ public final class HookSettingsActivity extends ComponentActivity {
                 : com.google.android.material.R.attr.colorOnTertiaryContainer;
         int backgroundColor = MaterialColors.getColor(container, backgroundAttr);
         int textColor = MaterialColors.getColor(container, textAttr);
+        int onSurface = MaterialColors.getColor(container,
+                com.google.android.material.R.attr.colorOnSurface);
+        // Match Material 3 disabled emphasis while retaining the +/- container colors.
+        ColorStateList backgroundColors = stepButtonColors(backgroundColor,
+                ColorUtils.setAlphaComponent(onSurface, Math.round(255 * 0.12f)));
+        ColorStateList textColors = stepButtonColors(textColor,
+                ColorUtils.setAlphaComponent(onSurface, Math.round(255 * 0.38f)));
 
         for (int index = 0; index < STEP_DELTAS.length; index++) {
             int delta = STEP_DELTAS[index];
             int signedDelta = increment ? delta : -delta;
             MaterialButton button = new MaterialButton(this);
-            button.setText(String.valueOf(delta));
+            button.setText(getString(increment ? R.string.step_add_format : R.string.step_subtract_format,
+                    delta));
             button.setContentDescription(getString(
                     increment ? R.string.step_add_format : R.string.step_subtract_format,
                     delta
             ));
-            button.setTextColor(textColor);
-            button.setBackgroundTintList(ColorStateList.valueOf(backgroundColor));
+            button.setTextColor(textColors);
+            button.setBackgroundTintList(backgroundColors);
             button.setCornerRadius(dp(20));
             button.setMinWidth(0);
             button.setMinimumWidth(0);
+            button.setMinHeight(dp(48));
+            button.setMinimumHeight(dp(48));
+            button.setPaddingRelative(dp(8), button.getPaddingTop(), dp(8), button.getPaddingBottom());
             button.setInsetTop(0);
             button.setInsetBottom(0);
             button.setOnClickListener(view -> adjustStepCount(signedDelta));
@@ -1099,11 +1157,17 @@ public final class HookSettingsActivity extends ComponentActivity {
                     GridLayout.spec(index % STEP_BUTTON_COLUMNS, 1.0f)
             );
             params.width = 0;
-            params.height = dp(48);
+            params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             params.setMargins(dp(4), dp(4), dp(4), dp(4));
             container.addView(button, params);
             adjustmentButtons.add(button);
         }
+    }
+
+    private static ColorStateList stepButtonColors(int enabled, int disabled) {
+        return new ColorStateList(
+                new int[][]{{-android.R.attr.state_enabled}, {}},
+                new int[]{disabled, enabled});
     }
 
     private void adjustStepCount(int delta) {
