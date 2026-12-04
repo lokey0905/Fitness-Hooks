@@ -26,7 +26,7 @@ The input has a short helper line and a **Learn more** dialog for step semantics
 
 ## Update Checks
 
-Opening the settings app automatically checks the latest published stable [GitHub Release](https://github.com/lokey0905/Fitness-Hooks/releases). The request runs off the UI thread and is retained across screen rotation. A newer version shows its version and release notes after existing settings dialogs close. Choosing Download opens the release page in a browser; the app does not download or install APKs automatically. There is no manual check button or background schedule.
+Opening the settings app automatically checks the latest published stable [GitHub Release](https://github.com/lokey0905/Fitness-Hooks/releases). The request runs off the UI thread and is retained across screen rotation. A newer version shows its version and formatted Markdown release notes after existing settings dialogs close. Release notes render locally without loading images or remote content; web links open only when tapped. Choosing Download opens the release page in a browser; the app does not download or install APKs automatically. There is no manual check button or background schedule.
 
 The check uses `tag_name`, accepting numeric tags such as `2.3.0` or `v2.3.0`, and compares version components numerically with `BuildConfig.VERSION_NAME`. Drafts and prereleases are ignored. No prompt is shown for an equal/older version, no accessible release, offline/failed requests, or GitHub rate limits; failures are not treated as proof that the app is up to date. Dismissing a prompt suppresses it for the current settings session, including rotation and returning from another app.
 

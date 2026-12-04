@@ -9,6 +9,8 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.content.Intent;
+import android.text.Spanned;
+import android.text.method.LinkMovementMethod;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -31,6 +33,9 @@ import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.util.ReflectionHelpers;
 import org.robolectric.util.ReflectionHelpers.ClassParameter;
+
+import io.noties.markwon.core.spans.HeadingSpan;
+import io.noties.markwon.core.spans.StrongEmphasisSpan;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 33, shadows = ShadowAppUpdateViewModel.class)
@@ -74,6 +79,27 @@ public final class AppUpdateActivityTest {
         assertTrue(message.contains(BuildConfig.VERSION_NAME));
         assertTrue(message.contains("2.3.0"));
         assertTrue(message.contains("Release notes"));
+    }
+
+    @Test
+    public void updateDialogRendersMarkdownAndKeepsVersionLinesReadable() throws Exception {
+        dismissLatest();
+        String body = new org.json.JSONObject(releaseJson())
+                .put("body", "## Updates\n\n- **Fixed** step controls\n- [Details](https://example.com/release)")
+                .toString();
+        deliver(200, body);
+
+        TextView message = updateDialog().findViewById(android.R.id.message);
+        assertTrue(message.getText() instanceof Spanned);
+        Spanned text = (Spanned) message.getText();
+        assertEquals(1, text.getSpans(0, text.length(), HeadingSpan.class).length);
+        assertEquals(1, text.getSpans(0, text.length(), StrongEmphasisSpan.class).length);
+        assertFalse(text.toString().contains("##"));
+        assertFalse(text.toString().contains("**"));
+        assertTrue(text.toString().contains(controller.get().getString(
+                R.string.update_version_format, BuildConfig.VERSION_NAME, "2.3.0")));
+        assertTrue(message.getMovementMethod() instanceof LinkMovementMethod);
+        assertNull(((ShadowActivity) Shadow.extract(controller.get())).getNextStartedActivity());
     }
 
     @Test

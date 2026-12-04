@@ -314,13 +314,13 @@ public final class HookSettingsActivity extends ComponentActivity {
             return;
         }
         String message = getString(R.string.update_version_format,
-                BuildConfig.VERSION_NAME, release.version);
+                BuildConfig.VERSION_NAME, release.version).replace("\n", "  \n");
         if (!release.notes.isEmpty()) {
             message += "\n\n" + release.notes;
         }
         updateDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.update_available_title)
-                .setMessage(message)
+                .setMessage(ReleaseNotesRenderer.render(this, message))
                 .setNegativeButton(R.string.update_later, null)
                 .setPositiveButton(R.string.update_open_release, (dialog, which) ->
                         openExternal(new Intent(Intent.ACTION_VIEW, Uri.parse(release.url))))
@@ -330,6 +330,7 @@ public final class HookSettingsActivity extends ComponentActivity {
             updateDialog = null;
         });
         updateDialog.show();
+        ReleaseNotesRenderer.bind(updateDialog.findViewById(android.R.id.message));
     }
 
     public static boolean isModuleActive() {
