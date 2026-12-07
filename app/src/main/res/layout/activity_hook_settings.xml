@@ -7,16 +7,24 @@
     android:background="?attr/colorSurface"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
+    <!-- Surface color at rest; lifts to surfaceContainer once content scrolls beneath it. -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/app_bar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="72dp"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        app:buttonGravity="center_vertical"
-        app:menu="@menu/hook_settings_actions"
-        app:title="@string/settings_title" />
+        android:layout_height="wrap_content">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="72dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            app:buttonGravity="center_vertical"
+            app:menu="@menu/hook_settings_actions"
+            app:subtitle="@string/settings_subtitle"
+            app:title="@string/settings_title" />
+    </com.google.android.material.appbar.AppBarLayout>
 
     <ScrollView
         android:id="@+id/settings_scroll"
@@ -490,7 +498,7 @@
                 android:id="@+id/step_mode_group"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="12dp"
                 app:selectionRequired="true"
                 app:singleSelection="true">
 
@@ -500,6 +508,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:minHeight="64dp"
+                    app:iconGravity="textStart"
                     android:layout_weight="1"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
@@ -513,6 +522,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:minHeight="64dp"
+                    app:iconGravity="textStart"
                     android:layout_weight="1"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
@@ -525,7 +535,6 @@
                 android:id="@+id/health_controls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
@@ -533,14 +542,18 @@
                     android:id="@+id/sdk_hook_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
                     app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp">
 
                     <LinearLayout
+                        android:id="@+id/sdk_hook_row"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="false"
+                        android:importantForAccessibility="no"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
                         android:padding="18dp">
@@ -581,15 +594,20 @@
                     android:id="@+id/standalone_hc_card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
+                    android:layout_marginTop="12dp"
                     android:visibility="gone"
                     app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp">
 
                     <LinearLayout
+                        android:id="@+id/standalone_hc_row"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="false"
+                        android:importantForAccessibility="no"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
                         android:padding="18dp">
@@ -632,14 +650,18 @@
                 android:id="@+id/recording_controls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
                 app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp">
 
                 <LinearLayout
+                    android:id="@+id/step_hook_row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="false"
+                    android:importantForAccessibility="no"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="18dp">
@@ -670,7 +692,8 @@
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/step_hook_switch"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/step_hook" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -724,10 +747,11 @@
                 android:textAllCaps="false"
                 app:icon="@drawable/ic_info_outline" />
 
+            <!-- 10dp + the text button's 14dp of empty space under its label = 24dp visible. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="10dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -758,10 +782,11 @@
                 android:orientation="horizontal"
                 android:rowCount="2" />
 
+            <!-- 20dp + the quick buttons' 4dp margin = 24dp visible. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="20dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -796,7 +821,7 @@
                 android:id="@+id/step_action_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="20dp"
                 app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="0dp">
@@ -879,7 +904,7 @@
                 android:id="@+id/recording_action_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="16dp"
                 android:orientation="vertical"
                 android:visibility="gone" />
 

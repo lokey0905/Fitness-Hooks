@@ -4,6 +4,7 @@
     <string name="app_desc">Health Connect Fix 與手機測量步數覆寫</string>
     <string name="settings_title">Fitness Hooks</string>
     <string name="settings_title_version">Fitness Hooks %1$s</string>
+    <string name="settings_subtitle" translatable="false">Made by lokey0905</string>
     <string name="device_info_title">系統資訊</string>
     <string name="device_info_model_label">裝置</string>
     <string name="device_info_model_format">%1$s %2$s</string>

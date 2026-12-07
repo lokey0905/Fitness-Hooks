@@ -24,10 +24,12 @@ import android.widget.Toast;
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -110,8 +112,15 @@ public final class HookSettingsActivity extends ComponentActivity {
         super.onCreate(savedInstanceState);
         SystemBarInsets.enable(this);
         setContentView(R.layout.activity_hook_settings);
+        AppBarLayout appBar = findViewById(R.id.app_bar);
+        View settingsScroll = findViewById(R.id.settings_scroll);
+        // The toolbar takes the status-bar inset so its 72dp minimum height keeps the original
+        // geometry; the AppBarLayout around it paints the status-bar area too.
         SystemBarInsets.apply(findViewById(R.id.settings_root), findViewById(R.id.toolbar),
-                findViewById(R.id.settings_scroll));
+                settingsScroll);
+        // Top app bar: flat at rest, surfaceContainer once content scrolls beneath it.
+        settingsScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) ->
+                appBar.setLifted(view.canScrollVertically(-1)));
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setTitle(
@@ -173,6 +182,9 @@ public final class HookSettingsActivity extends ComponentActivity {
         sdkHookSwitch.setOnCheckedChangeListener((button, checked) -> saveSdkHookChoice(checked));
         standaloneHcSwitch.setOnCheckedChangeListener(
                 (button, checked) -> saveStandaloneHcChoice(checked));
+        bindSwitchRow(R.id.sdk_hook_row, sdkHookSwitch);
+        bindSwitchRow(R.id.standalone_hc_row, standaloneHcSwitch);
+        bindSwitchRow(R.id.step_hook_row, stepHookSwitch);
         saveButton.setOnClickListener(view -> primaryAction());
         findViewById(R.id.health_settings).setOnClickListener(
                 view -> openExternal(HealthConnectSteps.settingsIntent(this))
@@ -190,7 +202,9 @@ public final class HookSettingsActivity extends ComponentActivity {
             }
         });
 
+        modeGroup.addOnButtonCheckedListener((group, checkedId, checked) -> syncModeIcons());
         loadSettings(savedInstanceState);
+        syncModeIcons();
         modeGroup.addOnButtonCheckedListener((group, checkedId, checked) -> {
             if (checked && !changingMode) {
                 selectMode(checkedId == R.id.mode_health
@@ -862,6 +876,9 @@ public final class HookSettingsActivity extends ComponentActivity {
             }
         }
         stepHookSwitch.setEnabled(!working);
+        findViewById(R.id.sdk_hook_row).setEnabled(sdkHookSwitch.isEnabled());
+        findViewById(R.id.standalone_hc_row).setEnabled(standaloneHcSwitch.isEnabled());
+        findViewById(R.id.step_hook_row).setEnabled(stepHookSwitch.isEnabled());
         findViewById(R.id.mode_recording).setEnabled(!working);
         findViewById(R.id.mode_health).setEnabled(!working);
         boolean available = availability == HealthConnectSteps.Availability.AVAILABLE;
@@ -1191,6 +1208,28 @@ public final class HookSettingsActivity extends ComponentActivity {
         stepCountLayout.setAlpha(enabled ? 1.0f : 0.55f);
         for (MaterialButton button : adjustmentButtons) {
             button.setEnabled(enabled);
+        }
+    }
+
+    /** M3 list item with a trailing switch: the whole row toggles the switch. */
+    private void bindSwitchRow(int rowId, MaterialSwitch toggle) {
+        findViewById(rowId).setOnClickListener(view -> {
+            if (toggle.isEnabled()) {
+                toggle.toggle();
+            }
+        });
+    }
+
+    /** M3 segmented button: only the selected segment shows a checkmark. */
+    private void syncModeIcons() {
+        for (int i = 0; i < modeGroup.getChildCount(); i++) {
+            View child = modeGroup.getChildAt(i);
+            if (child instanceof MaterialButton) {
+                MaterialButton button = (MaterialButton) child;
+                button.setIcon(button.isChecked()
+                        ? AppCompatResources.getDrawable(this, R.drawable.ic_check)
+                        : null);
+            }
         }
     }
 

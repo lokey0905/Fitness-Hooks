@@ -450,7 +450,7 @@ public final class HookSettingsActivityTest {
 
         MaterialToolbar toolbar = activity.findViewById(R.id.toolbar);
         assertEquals("Fitness Hooks " + BuildConfig.VERSION_NAME, toolbar.getTitle().toString());
-        assertTrue(toolbar.getSubtitle() == null || toolbar.getSubtitle().length() == 0);
+        assertEquals("Made by lokey0905", String.valueOf(toolbar.getSubtitle()));
         assertTrue(toolbar.getMenu().findItem(R.id.action_settings).isVisible());
         Drawable settingsIcon = toolbar.getMenu().findItem(R.id.action_settings).getIcon();
         assertTrue(settingsIcon instanceof VectorDrawable || settingsIcon instanceof VectorDrawableCompat);
