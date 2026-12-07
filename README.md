@@ -10,7 +10,7 @@ Package: `com.lokey0905.FitnessHooks`
 
 Current source version: `2.2.3` (`versionCode 6`).
 
-The toolbar shows **Fitness Hooks**, the current version, and a *Made by lokey0905* subtitle. It matches the page color at rest and switches to the surface-container color once content scrolls beneath it. The top-right actions use outlined icons; Settings controls experimental features and dynamic colors. The About action shows the app icon, build version, author, and independent-project disclaimer.
+The toolbar shows **Fitness Hooks**, the current version, and a *Made by lokey0905* subtitle. It matches the page color at rest and switches to the surface-container color once content scrolls beneath it. The top-right actions use outlined icons; Settings controls experimental features and dynamic colors. The About action shows the app icon, build version, a one-line description of both step modes, the author, and the independent-project disclaimer; its **GitHub** button opens the Releases page in a browser.
 
 When dynamic colors are disabled or unavailable, both light and dark themes use a complete green Material 3 palette generated from `#356A3E` with Material Color Utilities (`SchemeTonalSpot`, standard contrast). Surface-container and outline roles are explicitly defined so cards and dialogs do not fall back to the default purple palette. Supported dynamic-color overlays still replace these base colors.
 

@@ -249,6 +249,8 @@ public final class HookSettingsActivity extends ComponentActivity {
         );
         showSettingsDialog(new MaterialAlertDialogBuilder(this)
                 .setView(content)
+                .setNeutralButton(R.string.about_github, (dialog, which) -> openExternal(
+                        new Intent(Intent.ACTION_VIEW, Uri.parse(GitHubReleaseClient.RELEASES_URL))))
                 .setPositiveButton(R.string.about_close, null));
     }
 

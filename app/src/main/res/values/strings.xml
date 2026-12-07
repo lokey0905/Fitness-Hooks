@@ -45,8 +45,9 @@
     <string name="use_dynamic_colors">使用動態色彩</string>
     <string name="use_dynamic_colors_summary">支援時使用系統桌布配色；關閉則使用 App 綠色主題，關閉此視窗後套用。</string>
     <string name="about_title">關於此 App</string>
-    <string name="about_version_format">%1$s (%2$d)</string>
-    <string name="about_info">Health Connect 手動步數同步與 LSPosed 模組設定工具。</string>
+    <string name="about_version_format">版本 %1$s（%2$d）</string>
+    <string name="about_info">Pikmin Bloom 的 LSPosed 模組，可修正 Health Connect 相容性，並透過 Health Connect 或 Recording API 調整步數。</string>
+    <string name="about_github" translatable="false">GitHub</string>
     <string name="about_maker">軟體作者：lokey0905</string>
     <string name="about_disclaimer">免責聲明：\n本 App 為第三方獨立專案，與 Google、Health Connect、Pikmin Bloom 及其權利人無隸屬或官方授權關係。相關名稱及商標屬各自權利人所有。\n\n使用者須自行承擔使用風險。</string>
     <string name="about_close">關閉</string>

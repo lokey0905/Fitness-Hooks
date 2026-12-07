@@ -528,8 +528,9 @@ public final class HookSettingsActivityTest {
         assertTrue(dialog.isShowing());
         assertEquals("Fitness Hooks",
                 ((TextView) dialog.findViewById(R.id.about_app_name)).getText().toString());
-        assertEquals(BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
+        assertEquals("版本 " + BuildConfig.VERSION_NAME + "（" + BuildConfig.VERSION_CODE + "）",
                 ((TextView) dialog.findViewById(R.id.about_version)).getText().toString());
+        assertEquals("GitHub", dialog.getButton(AlertDialog.BUTTON_NEUTRAL).getText().toString());
         assertEquals(activity.getString(R.string.about_maker),
                 ((TextView) dialog.findViewById(R.id.about_maker)).getText().toString());
         assertEquals(activity.getString(R.string.about_disclaimer),
@@ -537,6 +538,26 @@ public final class HookSettingsActivityTest {
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         ShadowLooper.idleMainLooper();
+        assertFalse(dialog.isShowing());
+    }
+
+    @Test
+    public void aboutGitHubButtonOpensReleasesPage() {
+        HookSettingsActivity activity = start(null);
+        MaterialToolbar toolbar = activity.findViewById(R.id.toolbar);
+        ShadowActivity shadow = Shadow.extract(activity);
+
+        assertTrue(toolbar.getMenu().performIdentifierAction(R.id.action_about, 0));
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNull(shadow.getNextStartedActivity());
+
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+        ShadowLooper.idleMainLooper();
+
+        Intent intent = shadow.getNextStartedActivity();
+        assertNotNull(intent);
+        assertEquals(Intent.ACTION_VIEW, intent.getAction());
+        assertEquals(GitHubReleaseClient.RELEASES_URL, intent.getDataString());
         assertFalse(dialog.isShowing());
     }
 
