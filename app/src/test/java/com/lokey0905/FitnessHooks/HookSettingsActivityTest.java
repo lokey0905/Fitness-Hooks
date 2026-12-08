@@ -1,5 +1,6 @@
 package com.lokey0905.FitnessHooks;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -9,12 +10,14 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.content.res.ColorStateList;
@@ -47,6 +50,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -74,6 +78,7 @@ import org.robolectric.shadows.ShadowToast;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
@@ -98,6 +103,7 @@ public final class HookSettingsActivityTest {
         AvailableHealthConnectShadow.permissionChecks = 0;
         AvailableHealthConnectShadow.syncCalls = 0;
         DynamicColorsShadow.calls = 0;
+        WalkSession.get().reset();
         preferences = RuntimeEnvironment.getApplication()
                 .getSharedPreferences(HookConfig.PREFS_NAME, Context.MODE_PRIVATE);
         assertTrue(preferences.edit().clear()
@@ -1035,13 +1041,12 @@ public final class HookSettingsActivityTest {
     }
 
     @Test
-    public void walkPreviewEstimatesPaceAndTargetsWithoutStartingAnything() {
+    public void walkPageEstimatesPaceAndTargetsAndCannotStartInRecordingMode() {
         HookSettingsActivity activity = start(null);
         dismissStartupReminder();
         ((BottomNavigationView) activity.findViewById(R.id.bottom_nav)).setSelectedItemId(R.id.nav_walk);
         // The test default is Recording mode, where walking is unavailable.
         assertTrue(activity.findViewById(R.id.walk_hc_only_notice).isShown());
-        assertTrue(activity.findViewById(R.id.walk_preview_notice).isShown());
         for (int id : new int[]{R.id.walk_start, R.id.walk_pause, R.id.walk_stop}) {
             assertFalse(activity.findViewById(id).isEnabled());
         }
@@ -1083,6 +1088,221 @@ public final class HookSettingsActivityTest {
         ((MaterialButtonToggleGroup) activity.findViewById(R.id.step_mode_group)).check(R.id.mode_health);
         assertEquals(View.GONE, activity.findViewById(R.id.walk_hc_only_notice).getVisibility());
         assertNull(AvailableHealthConnectShadow.pendingSync);
+    }
+
+    @Test
+    @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void walkStartRunsTheWalkServiceWithThePaceAndTarget() {
+        useHealthMode();
+        ((ShadowApplication) Shadow.extract(RuntimeEnvironment.getApplication()))
+                .grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        showWalkPage(activity);
+        ShadowActivity shadow = Shadow.extract(activity);
+        MaterialButton start = activity.findViewById(R.id.walk_start);
+        assertEquals(View.GONE, activity.findViewById(R.id.walk_hc_only_notice).getVisibility());
+        assertEquals("開始", start.getText().toString());
+        assertTrue(start.isEnabled());
+        assertFalse(activity.findViewById(R.id.walk_pause).isEnabled());
+        assertFalse(activity.findViewById(R.id.walk_stop).isEnabled());
+        assertWalkText(activity, R.id.walk_status, "尚未開始");
+
+        start.performClick();
+        Intent walk = shadow.getNextStartedService();
+        assertNotNull(walk);
+        assertEquals(WalkService.ACTION_START, walk.getAction());
+        assertEquals(107, walk.getIntExtra(WalkService.EXTRA_STEPS_PER_MINUTE, 0));
+        assertEquals(0, walk.getLongExtra(WalkService.EXTRA_TARGET_STEPS, -1));
+
+        ((MaterialButtonToggleGroup) activity.findViewById(R.id.walk_mode_group)).check(R.id.walk_mode_target);
+        ((MaterialButtonToggleGroup) activity.findViewById(R.id.walk_target_type_group))
+                .check(R.id.walk_target_distance);
+        start.performClick();
+        walk = shadow.getNextStartedService();
+        assertEquals(107, walk.getIntExtra(WalkService.EXTRA_STEPS_PER_MINUTE, 0));
+        assertEquals(4286, walk.getLongExtra(WalkService.EXTRA_TARGET_STEPS, -1));
+
+        // A target walk needs a target.
+        ((TextView) activity.findViewById(R.id.walk_target_input)).setText("");
+        assertFalse(start.isEnabled());
+        start.performClick();
+        assertNull(shadow.getNextStartedService());
+    }
+
+    @Test
+    @Config(sdk = 33, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void walkStartAsksToPostNotificationsAndStartsEitherWay() {
+        useHealthMode();
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        showWalkPage(activity);
+        ShadowActivity shadow = Shadow.extract(activity);
+
+        activity.findViewById(R.id.walk_start).performClick();
+        assertNull(shadow.getNextStartedService());
+        ShadowActivity.PermissionsRequest request = shadow.getLastRequestedPermission();
+        assertNotNull(request);
+        assertArrayEquals(new String[]{Manifest.permission.POST_NOTIFICATIONS}, request.requestedPermissions);
+
+        activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
+                new int[]{PackageManager.PERMISSION_DENIED});
+        Intent walk = shadow.getNextStartedService();
+        assertNotNull(walk);
+        assertEquals(WalkService.ACTION_START, walk.getAction());
+    }
+
+    @Test
+    @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void walkStartAsksForTheStepWritePermissionFirst() {
+        useHealthMode();
+        AvailableHealthConnectShadow.permissionResult = HealthConnectSteps.Result.PERMISSION_REQUIRED;
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        showWalkPage(activity);
+        MaterialButton start = activity.findViewById(R.id.walk_start);
+        assertEquals(activity.getString(R.string.health_grant), start.getText().toString());
+        assertTrue(start.isEnabled());
+
+        start.performClick();
+        AlertDialog rationale = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(rationale.isShowing());
+        rationale.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+
+        ShadowActivity shadow = Shadow.extract(activity);
+        assertNotNull(shadow.getLastRequestedPermission());
+        assertNull(shadow.getNextStartedService());
+    }
+
+    @Test
+    @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void walkInProgressShowsItsProgressAndLocksSettingsAndTheStepsPage() {
+        useHealthMode();
+        long hour = HealthConnectSteps.currentHourStartSeconds();
+        assertTrue(preferences.edit()
+                .putLong(HookConfig.KEY_HEALTH_STEP_HOUR, hour)
+                .putInt(HookConfig.KEY_HEALTH_STEP_COUNT, 300).commit());
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        showWalkPage(activity);
+        ShadowActivity shadow = Shadow.extract(activity);
+        WalkSession walk = WalkSession.get();
+
+        walk.start(100, 500, SystemClock.elapsedRealtime());
+        walk.addWritten(200);
+        // The service added the walked steps to this hour's total.
+        assertTrue(preferences.edit().putInt(HookConfig.KEY_HEALTH_STEP_COUNT, 500).commit());
+        walk.notifyChanged();
+
+        assertWalkText(activity, R.id.walk_status, "走路中");
+        assertWalkText(activity, R.id.walk_steps_value, "200／500 步");
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 0 分鐘");
+        assertWalkText(activity, R.id.walk_remaining, "剩餘 5 分鐘");
+        LinearProgressIndicator progress = activity.findViewById(R.id.walk_progress);
+        assertTrue(progress.isShown());
+        assertEquals(500, progress.getMax());
+        assertEquals(200, progress.getProgress());
+        assertFalse(activity.findViewById(R.id.walk_message).isShown());
+        assertFalse(activity.findViewById(R.id.walk_start).isEnabled());
+        MaterialButton pause = activity.findViewById(R.id.walk_pause);
+        assertTrue(pause.isEnabled());
+        assertEquals("暫停", pause.getText().toString());
+        assertTrue(activity.findViewById(R.id.walk_stop).isEnabled());
+        for (int id : new int[]{R.id.walk_mode_continuous, R.id.walk_mode_target,
+                R.id.walk_speed_slider, R.id.walk_target_layout}) {
+            assertFalse(activity.findViewById(id).isEnabled());
+        }
+
+        // The elapsed time follows the clock while the page is open.
+        ShadowLooper.idleMainLooper(61, TimeUnit.SECONDS);
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 1 分鐘");
+        assertWalkText(activity, R.id.walk_remaining, "剩餘 4 分鐘");
+
+        pause.performClick();
+        assertEquals(WalkService.ACTION_PAUSE, shadow.getNextStartedService().getAction());
+        activity.findViewById(R.id.walk_stop).performClick();
+        assertEquals(WalkService.ACTION_STOP, shadow.getNextStartedService().getAction());
+
+        showStepsPage(activity);
+        assertFalse(activity.findViewById(R.id.mode_recording).isEnabled());
+        assertFalse(activity.findViewById(R.id.mode_health).isEnabled());
+        assertFalse(activity.findViewById(R.id.step_count_layout).isEnabled());
+        assertFalse(activity.findViewById(R.id.save_button).isEnabled());
+        assertEquals("500", ((TextInputEditText) activity.findViewById(R.id.step_count_input))
+                .getText().toString());
+        assertEquals(activity.getString(R.string.walk_steps_locked),
+                String.valueOf(((TextInputLayout) activity.findViewById(R.id.step_count_layout))
+                        .getHelperText()));
+
+        walk.finish(false, SystemClock.elapsedRealtime());
+        walk.notifyChanged();
+        assertTrue(activity.findViewById(R.id.mode_recording).isEnabled());
+        assertTrue(activity.findViewById(R.id.step_count_layout).isEnabled());
+        assertTrue(activity.findViewById(R.id.save_button).isEnabled());
+        assertEquals(activity.getString(R.string.health_step_helper),
+                String.valueOf(((TextInputLayout) activity.findViewById(R.id.step_count_layout))
+                        .getHelperText()));
+        assertWalkText(activity, R.id.walk_status, "已停止");
+        assertWalkText(activity, R.id.walk_steps_value, "200／500 步");
+        assertTrue(activity.findViewById(R.id.walk_start).isEnabled());
+        assertFalse(activity.findViewById(R.id.walk_pause).isEnabled());
+        assertTrue(activity.findViewById(R.id.walk_speed_slider).isEnabled());
+    }
+
+    @Test
+    @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void pausedWalkOffersResumeAndExplainsAProblem() {
+        useHealthMode();
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        showWalkPage(activity);
+        ShadowActivity shadow = Shadow.extract(activity);
+        WalkSession walk = WalkSession.get();
+        walk.start(100, 0, SystemClock.elapsedRealtime());
+        walk.pause(SystemClock.elapsedRealtime());
+        walk.setProblem(WalkSession.Problem.WRITE_FAILED);
+        walk.notifyChanged();
+
+        assertWalkText(activity, R.id.walk_status, "已暫停");
+        assertWalkText(activity, R.id.walk_steps_value, "0 步");
+        assertFalse(activity.findViewById(R.id.walk_progress).isShown());
+        assertWalkText(activity, R.id.walk_message, activity.getString(R.string.walk_problem_write_failed));
+        assertTrue(activity.findViewById(R.id.walk_message).isShown());
+        MaterialButton pause = activity.findViewById(R.id.walk_pause);
+        assertEquals("繼續", pause.getText().toString());
+        pause.performClick();
+        assertEquals(WalkService.ACTION_RESUME, shadow.getNextStartedService().getAction());
+
+        // A lost permission is granted again before resuming.
+        walk.setProblem(WalkSession.Problem.PERMISSION_REQUIRED);
+        walk.notifyChanged();
+        assertWalkText(activity, R.id.walk_message, activity.getString(R.string.walk_problem_permission));
+        pause.performClick();
+        assertNull(shadow.getNextStartedService());
+        AlertDialog rationale = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(rationale.isShowing());
+        assertEquals(activity.getString(R.string.health_grant),
+                rationale.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+    }
+
+    @Test
+    @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void newWindowForAWalkInProgressShowsThatWalk() {
+        useHealthMode();
+        WalkSession.get().start(100, 800, SystemClock.elapsedRealtime());
+        controller = Robolectric.buildActivity(HookSettingsActivity.class,
+                new Intent(RuntimeEnvironment.getApplication(), HookSettingsActivity.class)
+                        .putExtra(HookSettingsActivity.EXTRA_OPEN_WALK, true));
+        controller.setup();
+        HookSettingsActivity activity = controller.get();
+        dismissStartupReminder();
+
+        assertPageShown(activity, R.id.walk_scroll);
+        assertEquals(R.id.walk_mode_target,
+                ((MaterialButtonToggleGroup) activity.findViewById(R.id.walk_mode_group)).getCheckedButtonId());
+        assertWalkText(activity, R.id.walk_status, "走路中");
+        assertWalkText(activity, R.id.walk_steps_value, "0／800 步");
     }
 
     @Test
@@ -1877,6 +2097,16 @@ public final class HookSettingsActivityTest {
         if (ShadowDialog.getLatestDialog() != null) {
             ShadowDialog.getLatestDialog().dismiss();
         }
+    }
+
+    private void useHealthMode() {
+        assertTrue(preferences.edit()
+                .putString(HookConfig.KEY_STEP_MODE, HookConfig.MODE_HEALTH_CONNECT).commit());
+    }
+
+    private void showWalkPage(HookSettingsActivity activity) {
+        ((BottomNavigationView) activity.findViewById(R.id.bottom_nav)).setSelectedItemId(R.id.nav_walk);
+        assertPageShown(activity, R.id.walk_scroll);
     }
 
     private void showStepsPage(HookSettingsActivity activity) {

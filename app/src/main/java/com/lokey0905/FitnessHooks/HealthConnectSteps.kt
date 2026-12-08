@@ -55,8 +55,8 @@ class HealthConnectSteps {
 
             // Finish an accepted write before another Activity instance can mutate the same record.
             withContext(NonCancellable) {
-                var now = Instant.now()
-                var zone = ZoneId.systemDefault()
+                val now = Instant.now()
+                val zone = ZoneId.systemDefault()
                 if (HealthConnectStepPlan.currentHourStartSeconds(now, zone) != expectedHourStartSeconds) {
                     return@withContext Result.HOUR_CHANGED
                 }
@@ -75,33 +75,69 @@ class HealthConnectSteps {
                     } else Result.FAILED
                 }
 
-                val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-                val revision = HealthConnectStepPlan.nextRevision(
-                    preferences.getLong(REVISION_KEY, 0),
-                    now.toEpochMilli(),
-                )
-                if (!preferences.edit().putLong(REVISION_KEY, revision).commit()) {
-                    return@withContext Result.FAILED
-                }
-
-                now = Instant.now()
-                zone = ZoneId.systemDefault()
-                if (HealthConnectStepPlan.currentHourStartSeconds(now, zone) != expectedHourStartSeconds) {
-                    return@withContext Result.HOUR_CHANGED
-                }
-                val interval = HealthConnectStepPlan.interval(now, zone, expectedHourStartSeconds)
-                val record = StepsRecord(
-                    startTime = interval.start,
-                    startZoneOffset = interval.startOffset,
-                    endTime = interval.end,
-                    endZoneOffset = interval.endOffset,
-                    count = count.toLong(),
-                    metadata = Metadata.manualEntry(interval.clientRecordId, revision),
-                )
-                client.insertRecords(listOf(record))
-                if (persistTotal(appContext, count, expectedHourStartSeconds)) Result.SYNCED else Result.FAILED
+                writeHour(client, appContext, count, expectedHourStartSeconds)
             }
         }
+    }
+
+    /**
+     * Adds walked steps to this app's total for the current hour. A new hour starts from zero, so
+     * the walk and the Steps page always share one record per hour instead of overlapping ones.
+     */
+    fun addSteps(context: Context, steps: Int, callback: Callback) {
+        val appContext = context.applicationContext
+        runWithPermission(appContext, callback) { client ->
+            if (steps <= 0) {
+                return@runWithPermission Result.FAILED
+            }
+            withContext(NonCancellable) {
+                val now = Instant.now()
+                val hour = HealthConnectStepPlan.currentHourStartSeconds(now, ZoneId.systemDefault())
+                if (!now.isAfter(Instant.ofEpochSecond(hour))) {
+                    return@withContext Result.FAILED
+                }
+                val totals = appContext.getSharedPreferences(HookConfig.PREFS_NAME, Context.MODE_PRIVATE)
+                val base = if (totals.getLong(HookConfig.KEY_HEALTH_STEP_HOUR, -1) == hour) {
+                    totals.getInt(HookConfig.KEY_HEALTH_STEP_COUNT, 0)
+                } else 0
+                val total = minOf(base.toLong() + steps, HealthConnectStepPlan.MAX_COUNT.toLong()).toInt()
+                writeHour(client, appContext, total, hour)
+            }
+        }
+    }
+
+    /** Replaces this app's record for the hour with the total; the caller holds the operation lock. */
+    private suspend fun writeHour(
+        client: HealthConnectClient,
+        appContext: Context,
+        count: Int,
+        expectedHourStartSeconds: Long,
+    ): Result {
+        val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val revision = HealthConnectStepPlan.nextRevision(
+            preferences.getLong(REVISION_KEY, 0),
+            Instant.now().toEpochMilli(),
+        )
+        if (!preferences.edit().putLong(REVISION_KEY, revision).commit()) {
+            return Result.FAILED
+        }
+
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        if (HealthConnectStepPlan.currentHourStartSeconds(now, zone) != expectedHourStartSeconds) {
+            return Result.HOUR_CHANGED
+        }
+        val interval = HealthConnectStepPlan.interval(now, zone, expectedHourStartSeconds)
+        val record = StepsRecord(
+            startTime = interval.start,
+            startZoneOffset = interval.startOffset,
+            endTime = interval.end,
+            endZoneOffset = interval.endOffset,
+            count = count.toLong(),
+            metadata = Metadata.manualEntry(interval.clientRecordId, revision),
+        )
+        client.insertRecords(listOf(record))
+        return if (persistTotal(appContext, count, expectedHourStartSeconds)) Result.SYNCED else Result.FAILED
     }
 
     private fun runWithPermission(

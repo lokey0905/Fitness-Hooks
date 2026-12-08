@@ -1,5 +1,6 @@
 package com.lokey0905.FitnessHooks;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -11,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -25,8 +27,10 @@ import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.content.res.AppCompatResources;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -39,6 +43,7 @@ import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -56,6 +61,9 @@ public final class HookSettingsActivity extends ComponentActivity {
     private static final int[] STEP_DELTAS = {1, 10, 100, 500, 1000, 5000};
     private static final int STEP_BUTTON_COLUMNS = 3;
     private static final int STEP_WARNING_THRESHOLD = 50_000;
+
+    /** Set by the walk notification so that a fresh launch opens the Walk page. */
+    static final String EXTRA_OPEN_WALK = "com.lokey0905.FitnessHooks.extra.OPEN_WALK";
 
     private final List<MaterialButton> adjustmentButtons = new ArrayList<>();
     private MaterialSwitch sdkHookSwitch;
@@ -79,6 +87,19 @@ public final class HookSettingsActivity extends ComponentActivity {
     private MaterialButton saveButton;
     private TextView healthStatus;
     private ActivityResultLauncher<Set<String>> permissionLauncher;
+    private ActivityResultLauncher<String> notificationLauncher;
+    private final WalkSession walk = WalkSession.get();
+    private final WalkSession.Listener walkListener = this::onWalkChanged;
+    private WalkPlan pendingWalk;
+    private final Runnable walkTicker = new Runnable() {
+        @Override
+        public void run() {
+            refreshWalkStatus();
+            if (resumed && walk.state() == WalkSession.State.RUNNING) {
+                handler.postDelayed(this, 1000);
+            }
+        }
+    };
     private String selectedMode;
     private String recordingDraft;
     private String healthDraft;
@@ -142,8 +163,8 @@ public final class HookSettingsActivity extends ComponentActivity {
                 ((ScrollView) page).smoothScrollTo(0, 0);
             }
         });
-        int page = savedInstanceState == null ? R.id.nav_home
-                : savedInstanceState.getInt("selected_page", R.id.nav_home);
+        int page = savedInstanceState != null ? savedInstanceState.getInt("selected_page", R.id.nav_home)
+                : getIntent().getBooleanExtra(EXTRA_OPEN_WALK, false) ? R.id.nav_walk : R.id.nav_home;
         bottomNav.setSelectedItemId(page);
         showPage(page);
 
@@ -187,6 +208,15 @@ public final class HookSettingsActivity extends ComponentActivity {
                     }
                 }
         );
+        notificationLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(), granted -> {
+                    // The walk runs either way; without the permission its notification is hidden.
+                    WalkPlan plan = pendingWalk;
+                    pendingWalk = null;
+                    if (plan != null) {
+                        launchWalk(plan);
+                    }
+                });
 
         addAdjustmentButtons(findViewById(R.id.increment_buttons), true);
         addAdjustmentButtons(findViewById(R.id.decrement_buttons), false);
@@ -200,7 +230,7 @@ public final class HookSettingsActivity extends ComponentActivity {
         bindSwitchRow(R.id.sdk_hook_row, sdkHookSwitch);
         bindSwitchRow(R.id.standalone_hc_row, standaloneHcSwitch);
         bindSwitchRow(R.id.step_hook_row, stepHookSwitch);
-        bindWalkPreview();
+        bindWalk();
         saveButton.setOnClickListener(view -> primaryAction());
         findViewById(R.id.health_settings).setOnClickListener(
                 view -> openExternal(HealthConnectSteps.settingsIntent(this))
@@ -317,7 +347,8 @@ public final class HookSettingsActivity extends ComponentActivity {
                 HookConfig.DEFAULT_DISABLE_DYNAMIC_COLORS);
         bindPreferenceSwitch(content.findViewById(R.id.experimental_features_switch),
                 HookConfig.KEY_EXPERIMENTAL_FEATURES_ENABLED,
-                HookConfig.DEFAULT_EXPERIMENTAL_FEATURES_ENABLED, false, () -> !busy && !restoringSync,
+                HookConfig.DEFAULT_EXPERIMENTAL_FEATURES_ENABLED, false,
+                () -> !busy && !restoringSync && !walk.isActive(),
                 () -> refreshProviderChoice(Build.VERSION.SDK_INT >= 34 && preferences().getBoolean(
                         HookConfig.KEY_STANDALONE_HC_ENABLED, HookConfig.DEFAULT_STANDALONE_HC_ENABLED)));
         bindPreferenceSwitch(content.findViewById(R.id.walk_advanced_input_switch),
@@ -358,8 +389,8 @@ public final class HookSettingsActivity extends ComponentActivity {
                 : itemId == R.id.nav_walk ? R.id.walk_scroll : R.id.home_scroll);
     }
 
-    /** Walk layout preview: estimates follow the inputs, but nothing starts or writes yet. */
-    private void bindWalkPreview() {
+    /** Walk page: estimates follow the inputs, and the buttons drive {@link WalkService}. */
+    private void bindWalk() {
         MaterialButtonToggleGroup walkMode = findViewById(R.id.walk_mode_group);
         MaterialButtonToggleGroup targetType = findViewById(R.id.walk_target_type_group);
         Slider speedSlider = findViewById(R.id.walk_speed_slider);
@@ -398,6 +429,15 @@ public final class HookSettingsActivity extends ComponentActivity {
         speed.addTextChangedListener(refresh);
         stride.addTextChangedListener(refresh);
         target.addTextChangedListener(refresh);
+        findViewById(R.id.walk_start).setOnClickListener(view -> startWalk());
+        findViewById(R.id.walk_pause).setOnClickListener(view -> pauseOrResumeWalk());
+        findViewById(R.id.walk_stop).setOnClickListener(
+                view -> WalkService.send(this, WalkService.ACTION_STOP));
+        if (walk.isActive()) {
+            // A new window for a walk in progress shows that walk's mode.
+            walkMode.check(walk.targetSteps() > 0 ? R.id.walk_mode_target : R.id.walk_mode_continuous);
+        }
+        walk.addListener(walkListener);
         syncCheckIcons(walkMode);
         syncCheckIcons(targetType);
         applyWalkInputMode();
@@ -427,21 +467,36 @@ public final class HookSettingsActivity extends ComponentActivity {
     }
 
     private void refreshWalkPreview() {
-        boolean targetMode = ((MaterialButtonToggleGroup) findViewById(R.id.walk_mode_group))
-                .getCheckedButtonId() == R.id.walk_mode_target;
+        WalkPlan plan = walkPlan();
         boolean distance = ((MaterialButtonToggleGroup) findViewById(R.id.walk_target_type_group))
                 .getCheckedButtonId() == R.id.walk_target_distance;
-        findViewById(R.id.walk_target_section).setVisibility(targetMode ? View.VISIBLE : View.GONE);
-        findViewById(R.id.walk_progress).setVisibility(targetMode ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.walk_mode_summary)).setText(targetMode
+        findViewById(R.id.walk_target_section).setVisibility(plan.targetMode ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.walk_mode_summary)).setText(plan.targetMode
                 ? R.string.walk_mode_target_summary : R.string.walk_mode_continuous_summary);
         TextInputLayout targetLayout = findViewById(R.id.walk_target_layout);
         targetLayout.setHint(getString(distance
                 ? R.string.walk_target_distance_hint : R.string.walk_target_steps_hint));
         targetLayout.setSuffixText(getString(distance ? R.string.walk_distance_unit : R.string.step_unit));
-
         Slider slider = findViewById(R.id.walk_speed_slider);
         ((TextView) findViewById(R.id.walk_speed_value)).setText(speedLabel(slider.getValue()));
+        ((TextView) findViewById(R.id.walk_cadence)).setText(plan.pace > 0
+                ? getString(R.string.walk_cadence_format, plan.pace) : getString(R.string.walk_cadence_invalid));
+        long minutes = WalkPace.minutesFor(plan.targetSteps, plan.pace);
+        NumberFormat count = NumberFormat.getIntegerInstance();
+        ((TextView) findViewById(R.id.walk_target_estimate)).setText(minutes > 0
+                ? getString(R.string.walk_target_estimate_format, count.format(plan.targetSteps),
+                        formatDuration(minutes))
+                : getString(R.string.walk_target_estimate_invalid));
+        refreshWalkStatus();
+    }
+
+    /** The pace and target that the walk page's inputs describe now. */
+    private WalkPlan walkPlan() {
+        boolean targetMode = ((MaterialButtonToggleGroup) findViewById(R.id.walk_mode_group))
+                .getCheckedButtonId() == R.id.walk_mode_target;
+        boolean distance = ((MaterialButtonToggleGroup) findViewById(R.id.walk_target_type_group))
+                .getCheckedButtonId() == R.id.walk_target_distance;
+        Slider slider = findViewById(R.id.walk_speed_slider);
         // The slider mode always walks with the default stride.
         boolean advanced = findViewById(R.id.walk_advanced_inputs).getVisibility() == View.VISIBLE;
         double strideMeters = advanced
@@ -451,25 +506,175 @@ public final class HookSettingsActivity extends ComponentActivity {
                 ? WalkPace.parse(((TextView) findViewById(R.id.walk_speed_input)).getText())
                 : slider.getValue();
         int pace = WalkPace.stepsPerMinute(speedKmh, strideMeters);
-        ((TextView) findViewById(R.id.walk_cadence)).setText(pace > 0
-                ? getString(R.string.walk_cadence_format, pace) : getString(R.string.walk_cadence_invalid));
         double targetValue = WalkPace.parse(((TextView) findViewById(R.id.walk_target_input)).getText());
         long targetSteps = distance ? WalkPace.stepsForDistance(targetValue, strideMeters)
                 : targetValue > 0 ? Math.round(targetValue) : 0;
-        long minutes = WalkPace.minutesFor(targetSteps, pace);
+        return new WalkPlan(pace, targetMode, targetSteps);
+    }
+
+    /** Status card and buttons: the walk in progress or last finished, or else a preview of the inputs. */
+    private void refreshWalkStatus() {
+        long now = SystemClock.elapsedRealtime();
+        WalkSession.State state = walk.state();
+        boolean idle = state == WalkSession.State.IDLE;
+        boolean active = walk.isActive();
+        WalkPlan plan = walkPlan();
+        long target = idle ? (plan.targetMode ? plan.targetSteps : 0) : walk.targetSteps();
+        boolean targetMode = idle ? plan.targetMode : target > 0;
+        long written = idle ? 0 : walk.writtenSteps();
+        long elapsedMinutes = idle ? 0 : walk.activeMillis(now) / 60_000;
+        long remainingMinutes = idle ? WalkPace.minutesFor(target, plan.pace)
+                : (walk.remainingMillis(now) + 59_999) / 60_000;
         NumberFormat count = NumberFormat.getIntegerInstance();
-        ((TextView) findViewById(R.id.walk_target_estimate)).setText(minutes > 0
-                ? getString(R.string.walk_target_estimate_format, count.format(targetSteps),
-                        formatDuration(minutes))
-                : getString(R.string.walk_target_estimate_invalid));
-        ((TextView) findViewById(R.id.walk_steps_value)).setText(targetMode && targetSteps > 0
-                ? getString(R.string.walk_target_progress_format, count.format(0), count.format(targetSteps))
-                : getString(R.string.walk_steps_format, count.format(0)));
+        ((TextView) findViewById(R.id.walk_status)).setText(walkStatusLabel(state));
+        ((TextView) findViewById(R.id.walk_steps_value)).setText(targetMode && target > 0
+                ? getString(R.string.walk_target_progress_format, count.format(written), count.format(target))
+                : getString(R.string.walk_steps_format, count.format(written)));
+        LinearProgressIndicator progress = findViewById(R.id.walk_progress);
+        progress.setVisibility(targetMode ? View.VISIBLE : View.GONE);
+        progress.setMax((int) Math.max(1, Math.min(target, Integer.MAX_VALUE)));
+        progress.setProgress((int) Math.min(written, Integer.MAX_VALUE));
         ((TextView) findViewById(R.id.walk_elapsed)).setText(
-                getString(R.string.walk_elapsed_format, formatDuration(0)));
+                getString(R.string.walk_elapsed_format, formatDuration(elapsedMinutes)));
         TextView remaining = findViewById(R.id.walk_remaining);
-        remaining.setVisibility(targetMode && minutes > 0 ? View.VISIBLE : View.GONE);
-        remaining.setText(getString(R.string.walk_remaining_format, formatDuration(minutes)));
+        remaining.setVisibility(targetMode && (active || (idle && remainingMinutes > 0))
+                ? View.VISIBLE : View.GONE);
+        remaining.setText(getString(R.string.walk_remaining_format, formatDuration(remainingMinutes)));
+        TextView message = findViewById(R.id.walk_message);
+        int problem = active ? walkProblemMessage(walk.problem()) : 0;
+        message.setVisibility(problem != 0 ? View.VISIBLE : View.GONE);
+        if (problem != 0) {
+            message.setText(problem);
+        }
+
+        boolean grant = healthMode() && healthPermission == HealthConnectSteps.Result.PERMISSION_REQUIRED;
+        boolean ready = healthMode() && !busy && !restoringSync
+                && availability == HealthConnectSteps.Availability.AVAILABLE
+                && (grant || healthPermission == HealthConnectSteps.Result.READY);
+        MaterialButton start = findViewById(R.id.walk_start);
+        start.setText(grant ? R.string.health_grant : R.string.walk_start);
+        start.setEnabled(!active && ready && (grant || plan.valid()));
+        MaterialButton pause = findViewById(R.id.walk_pause);
+        pause.setText(state == WalkSession.State.PAUSED ? R.string.walk_resume : R.string.walk_pause);
+        pause.setEnabled(active);
+        findViewById(R.id.walk_stop).setEnabled(active);
+        for (int id : new int[]{R.id.walk_mode_continuous, R.id.walk_mode_target, R.id.walk_target_steps,
+                R.id.walk_target_distance, R.id.walk_speed_slider, R.id.walk_speed_layout,
+                R.id.walk_stride_layout, R.id.walk_target_layout}) {
+            // A walk keeps the settings it started with until it stops.
+            findViewById(id).setEnabled(!active);
+        }
+    }
+
+    private static int walkStatusLabel(WalkSession.State state) {
+        switch (state) {
+            case RUNNING:
+                return R.string.walk_status_running;
+            case PAUSED:
+                return R.string.walk_status_paused;
+            case STOPPED:
+                return R.string.walk_status_stopped;
+            case COMPLETED:
+                return R.string.walk_status_completed;
+            default:
+                return R.string.walk_status_idle;
+        }
+    }
+
+    private static int walkProblemMessage(WalkSession.Problem problem) {
+        switch (problem) {
+            case PERMISSION_REQUIRED:
+                return R.string.walk_problem_permission;
+            case UNAVAILABLE:
+                return R.string.walk_problem_unavailable;
+            case WRITE_FAILED:
+                return R.string.walk_problem_write_failed;
+            default:
+                return 0;
+        }
+    }
+
+    private void startWalk() {
+        if (walk.isActive() || !healthMode() || busy || restoringSync
+                || availability != HealthConnectSteps.Availability.AVAILABLE) {
+            return;
+        }
+        if (healthPermission == HealthConnectSteps.Result.PERMISSION_REQUIRED) {
+            healthAction();
+            return;
+        }
+        WalkPlan plan = walkPlan();
+        if (healthPermission != HealthConnectSteps.Result.READY || !plan.valid()) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingWalk = plan;
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+            return;
+        }
+        launchWalk(plan);
+    }
+
+    private void launchWalk(WalkPlan plan) {
+        if (walk.isActive() || !healthMode() || busy || restoringSync || destroying) {
+            return;
+        }
+        WalkService.start(this, plan.pace, plan.targetMode ? plan.targetSteps : 0);
+    }
+
+    private void pauseOrResumeWalk() {
+        if (walk.state() == WalkSession.State.RUNNING) {
+            WalkService.send(this, WalkService.ACTION_PAUSE);
+        } else if (walk.state() == WalkSession.State.PAUSED) {
+            if (walk.problem() == WalkSession.Problem.PERMISSION_REQUIRED
+                    && healthPermission == HealthConnectSteps.Result.PERMISSION_REQUIRED) {
+                healthAction();
+                return;
+            }
+            WalkService.send(this, WalkService.ACTION_RESUME);
+        }
+    }
+
+    private void onWalkChanged() {
+        if (destroying) {
+            return;
+        }
+        if (healthMode() && !busy && !restoringSync && walk.state() != WalkSession.State.IDLE) {
+            // The Steps page is locked while walking, so its input follows the hour's stored total.
+            refreshHour();
+            healthDraft = String.valueOf(
+                    preferences().getLong(HookConfig.KEY_HEALTH_STEP_HOUR, -1) == healthHour
+                            ? preferences().getInt(HookConfig.KEY_HEALTH_STEP_COUNT, 0) : 0);
+            stepCountInput.setText(healthDraft);
+            stepCountLayout.setError(null);
+        }
+        if (walk.isActive() && walk.problem() == WalkSession.Problem.PERMISSION_REQUIRED && !busy) {
+            // The walk found the permission gone; Resume and the Steps page then offer to grant it.
+            healthPermission = HealthConnectSteps.Result.PERMISSION_REQUIRED;
+        }
+        updateModeViews();
+        handler.removeCallbacks(walkTicker);
+        if (resumed && walk.state() == WalkSession.State.RUNNING) {
+            handler.postDelayed(walkTicker, 1000);
+        }
+    }
+
+    /** Steps per minute and target for a walk; the target is 0 for a continuous walk. */
+    private static final class WalkPlan {
+        final int pace;
+        final boolean targetMode;
+        final long targetSteps;
+
+        WalkPlan(int pace, boolean targetMode, long targetSteps) {
+            this.pace = pace;
+            this.targetMode = targetMode;
+            this.targetSteps = targetSteps;
+        }
+
+        boolean valid() {
+            return pace > 0 && (!targetMode || targetSteps > 0);
+        }
     }
 
     private String formatDuration(long minutes) {
@@ -594,6 +799,8 @@ public final class HookSettingsActivity extends ComponentActivity {
         refreshEnvironment();
         handler.post(hourCheck);
         resumed = true;
+        handler.removeCallbacks(walkTicker);
+        handler.post(walkTicker);
         refreshAppChecks();
         updates.setListener(this::maybeShowUpdate);
         maybeShowUpdate();
@@ -604,12 +811,14 @@ public final class HookSettingsActivity extends ComponentActivity {
         resumed = false;
         updates.setListener(null);
         handler.removeCallbacks(hourCheck);
+        handler.removeCallbacks(walkTicker);
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         destroying = true;
+        walk.removeListener(walkListener);
         updates.setListener(null);
         for (AlertDialog dialog : settingsDialogs) {
             dialog.setOnDismissListener(null);
@@ -668,7 +877,7 @@ public final class HookSettingsActivity extends ComponentActivity {
     }
 
     private void selectMode(String mode) {
-        if (mode.equals(selectedMode) || busy) {
+        if (mode.equals(selectedMode) || busy || walk.isActive()) {
             return;
         }
         rememberDraft();
@@ -1032,12 +1241,14 @@ public final class HookSettingsActivity extends ComponentActivity {
                         ? View.VISIBLE : View.GONE
         );
         boolean working = busy || restoringSync;
+        // A walk keeps its mode and Health Connect provider, and owns this hour's total, until it stops.
+        boolean walking = walk.isActive();
         sdkHookSwitch.setEnabled(sdkHookAllowed && !working);
-        standaloneHcSwitch.setEnabled(standaloneHcAllowed && !working);
+        standaloneHcSwitch.setEnabled(standaloneHcAllowed && !working && !walking);
         for (AlertDialog dialog : settingsDialogs) {
             MaterialSwitch experimental = dialog.findViewById(R.id.experimental_features_switch);
             if (experimental != null) {
-                experimental.setEnabled(!working);
+                experimental.setEnabled(!working && !walking);
             }
         }
         stepHookSwitch.setEnabled(!working);
@@ -1045,13 +1256,13 @@ public final class HookSettingsActivity extends ComponentActivity {
         findViewById(R.id.standalone_hc_row).setEnabled(standaloneHcSwitch.isEnabled());
         findViewById(R.id.step_hook_row).setEnabled(stepHookSwitch.isEnabled());
         findViewById(R.id.walk_hc_only_notice).setVisibility(health ? View.GONE : View.VISIBLE);
-        findViewById(R.id.mode_recording).setEnabled(!working);
-        findViewById(R.id.mode_health).setEnabled(!working);
+        findViewById(R.id.mode_recording).setEnabled(!working && !walking);
+        findViewById(R.id.mode_health).setEnabled(!working && !walking);
         boolean available = availability == HealthConnectSteps.Availability.AVAILABLE;
-        setStepControlsEnabled(!working && (health ? available : stepHookSwitch.isChecked()));
+        setStepControlsEnabled(!working && (health ? available && !walking : stepHookSwitch.isChecked()));
         stepCountLayout.setHint(getString(health ? R.string.health_step_count : R.string.step_count));
-        stepCountLayout.setHelperText(getString(health
-                ? R.string.health_step_helper : R.string.recording_step_helper));
+        stepCountLayout.setHelperText(getString(!health ? R.string.recording_step_helper
+                : walking ? R.string.walk_steps_locked : R.string.health_step_helper));
         int actionTitle = R.string.save;
         if (health) {
             if (working) {
@@ -1071,10 +1282,11 @@ public final class HookSettingsActivity extends ComponentActivity {
             }
         }
         saveButton.setText(actionTitle);
-        saveButton.setEnabled(!working && (!health || downloadAvailable()
+        saveButton.setEnabled(!working && !(health && walking) && (!health || downloadAvailable()
                 || (available && healthPermission != null)));
         View settings = findViewById(R.id.health_settings);
         settings.setEnabled(!working && available);
+        refreshWalkStatus();
     }
 
     private void positionPrimaryAction(boolean health) {
@@ -1218,7 +1430,7 @@ public final class HookSettingsActivity extends ComponentActivity {
     }
 
     private void saveSettings(boolean stepLimitConfirmed) {
-        if (busy || restoringSync) {
+        if (busy || restoringSync || (healthMode() && walk.isActive())) {
             return;
         }
         if (healthMode() && refreshHour()) {

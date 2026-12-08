@@ -134,7 +134,6 @@
     <string name="page_home">首頁</string>
     <string name="page_steps">步數</string>
     <string name="page_walk">走路</string>
-    <string name="walk_preview_notice">版面預覽：自動走路功能尚未加入，按鈕目前不會動作。</string>
     <string name="walk_hc_only">自動走路只支援 Health Connect 模式，請先在「步數」頁切換。</string>
     <string name="walk_mode_continuous">持續增步</string>
     <string name="walk_mode_target">定量任務</string>
@@ -166,4 +165,19 @@
     <string name="walk_start">開始</string>
     <string name="walk_pause">暫停</string>
     <string name="walk_stop">停止</string>
+    <string name="walk_resume">繼續</string>
+    <string name="walk_status_running">走路中</string>
+    <string name="walk_status_paused">已暫停</string>
+    <string name="walk_status_stopped">已停止</string>
+    <string name="walk_status_completed">已完成</string>
+    <string name="walk_problem_permission">沒有寫入步數的權限，已暫停。授權後按「繼續」。</string>
+    <string name="walk_problem_unavailable">Health Connect 目前無法使用，已暫停。</string>
+    <string name="walk_problem_write_failed">這次寫入失敗，下一分鐘會重試。</string>
+    <string name="walk_steps_locked">走路進行中，本小時步數由走路功能累加。</string>
+    <string name="walk_channel_name">自動走路</string>
+    <string name="walk_channel_description">走路進行中的步數與暫停、停止按鈕</string>
+    <string name="walk_notification_running">自動走路中</string>
+    <string name="walk_notification_paused">自動走路已暫停</string>
+    <string name="walk_notification_continuous">持續增步 · 已寫入 %1$s 步</string>
+    <string name="walk_notification_target">定量任務 · %1$s／%2$s 步</string>
 </resources>
