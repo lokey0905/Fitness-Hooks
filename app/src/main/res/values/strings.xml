@@ -35,6 +35,9 @@
     <string name="open_hc_title">開啟 Health Connect</string>
     <string name="open_hc_app">App 版 Health Connect</string>
     <string name="open_hc_system">系統版 Health Connect</string>
+    <string name="open_hc_app_summary">另外安裝的 Health Connect App</string>
+    <string name="open_hc_system_summary">Android 設定內建</string>
+    <string name="open_hc_in_use">使用中</string>
     <string name="app_settings_done">完成</string>
     <string name="experimental_features">啟用實驗性功能</string>
     <string name="experimental_features_summary">顯示測試中的相容選項；關閉時停止套用並保留選擇。</string>

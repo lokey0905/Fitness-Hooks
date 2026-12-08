@@ -15,6 +15,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -239,21 +240,62 @@ public final class HookSettingsActivity extends ComponentActivity {
 
     private void openHealthConnect() {
         Intent systemSettings = new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS");
+        Intent appSettings = new Intent(StandaloneHealthConnect.SETTINGS_ACTION)
+                .setPackage(StandaloneHealthConnect.PROVIDER_PACKAGE);
+        boolean appInstalled;
         try {
             getPackageManager().getApplicationInfo(StandaloneHealthConnect.PROVIDER_PACKAGE, 0);
+            appInstalled = true;
         } catch (PackageManager.NameNotFoundException missing) {
-            openExternal(systemSettings);
+            appInstalled = false;
+        }
+        // Android 13 and lower have no platform Health Connect, so the app is the only target there.
+        if (!appInstalled || Build.VERSION.SDK_INT < 34) {
+            openExternal(appInstalled ? appSettings : systemSettings);
             return;
         }
+        boolean appInUse = StandaloneHealthConnect.isModuleSelected(this);
+        HealthConnectTarget[] targets = {
+                new HealthConnectTarget(R.drawable.ic_download_outline, R.string.open_hc_app,
+                        R.string.open_hc_app_summary, appInUse, appSettings),
+                new HealthConnectTarget(R.drawable.ic_settings_outline, R.string.open_hc_system,
+                        R.string.open_hc_system_summary, !appInUse, systemSettings)
+        };
         showSettingsDialog(new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.open_hc_title)
-                .setItems(new CharSequence[]{getString(R.string.open_hc_app),
-                        getString(R.string.open_hc_system)}, (dialog, which) ->
-                        openExternal(which == 0
-                                ? new Intent(StandaloneHealthConnect.SETTINGS_ACTION)
-                                        .setPackage(StandaloneHealthConnect.PROVIDER_PACKAGE)
-                                : systemSettings))
+                .setAdapter(new ArrayAdapter<HealthConnectTarget>(
+                        this, R.layout.item_open_hc_option, targets) {
+                    @Override
+                    public View getView(int position, View convertView, ViewGroup parent) {
+                        View row = convertView != null ? convertView : getLayoutInflater()
+                                .inflate(R.layout.item_open_hc_option, parent, false);
+                        HealthConnectTarget target = targets[position];
+                        ((ImageView) row.findViewById(R.id.open_hc_option_icon)).setImageResource(target.icon);
+                        ((TextView) row.findViewById(R.id.open_hc_option_title)).setText(target.title);
+                        ((TextView) row.findViewById(R.id.open_hc_option_summary)).setText(target.summary);
+                        row.findViewById(R.id.open_hc_option_badge)
+                                .setVisibility(target.inUse ? View.VISIBLE : View.GONE);
+                        return row;
+                    }
+                }, (dialog, which) -> openExternal(targets[which].intent))
                 .setNegativeButton(android.R.string.cancel, null));
+    }
+
+    /** One row of the Health Connect chooser; the badge marks the provider Pikmin is routed to. */
+    private static final class HealthConnectTarget {
+        final int icon;
+        final int title;
+        final int summary;
+        final boolean inUse;
+        final Intent intent;
+
+        HealthConnectTarget(int icon, int title, int summary, boolean inUse, Intent intent) {
+            this.icon = icon;
+            this.title = title;
+            this.summary = summary;
+            this.inUse = inUse;
+            this.intent = intent;
+        }
     }
 
     private void showAboutDialog() {

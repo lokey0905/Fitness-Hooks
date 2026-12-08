@@ -27,6 +27,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.GridLayout;
 import android.widget.ImageView;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
@@ -579,6 +580,100 @@ public final class HookSettingsActivityTest {
         assertEquals(Intent.ACTION_VIEW, intent.getAction());
         assertEquals(GitHubReleaseClient.RELEASES_URL, intent.getDataString());
         assertFalse(dialog.isShowing());
+    }
+
+    @Test
+    @Config(sdk = 34)
+    public void openHealthConnectChooserMarksSystemProviderInUseAndOpensApp() {
+        installHealthConnectApp();
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        ShadowActivity shadow = Shadow.extract(activity);
+
+        AlertDialog dialog = openHealthConnectChooser(activity);
+        ListView list = dialog.getListView();
+        assertEquals(2, list.getAdapter().getCount());
+        View app = list.getAdapter().getView(0, null, list);
+        View system = list.getAdapter().getView(1, null, list);
+        assertHealthConnectOption(activity, app, R.string.open_hc_app, R.string.open_hc_app_summary, false);
+        assertHealthConnectOption(activity, system, R.string.open_hc_system,
+                R.string.open_hc_system_summary, true);
+        assertNull(shadow.getNextStartedActivity());
+
+        list.performItemClick(app, 0, list.getAdapter().getItemId(0));
+        ShadowLooper.idleMainLooper();
+
+        Intent intent = shadow.getNextStartedActivity();
+        assertNotNull(intent);
+        assertEquals(StandaloneHealthConnect.SETTINGS_ACTION, intent.getAction());
+        assertEquals(StandaloneHealthConnect.PROVIDER_PACKAGE, intent.getPackage());
+        assertFalse(dialog.isShowing());
+    }
+
+    @Test
+    @Config(sdk = 36)
+    public void openHealthConnectChooserMarksSelectedAppInUseAndOpensSystem() {
+        assertTrue(preferences.edit()
+                .putBoolean(HookConfig.KEY_EXPERIMENTAL_FEATURES_ENABLED, true)
+                .putBoolean(HookConfig.KEY_STANDALONE_HC_ENABLED, true)
+                .commit());
+        installHealthConnectApp();
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        ShadowActivity shadow = Shadow.extract(activity);
+
+        AlertDialog dialog = openHealthConnectChooser(activity);
+        ListView list = dialog.getListView();
+        View app = list.getAdapter().getView(0, null, list);
+        View system = list.getAdapter().getView(1, null, list);
+        assertHealthConnectOption(activity, app, R.string.open_hc_app, R.string.open_hc_app_summary, true);
+        assertHealthConnectOption(activity, system, R.string.open_hc_system,
+                R.string.open_hc_system_summary, false);
+
+        list.performItemClick(system, 1, list.getAdapter().getItemId(1));
+        ShadowLooper.idleMainLooper();
+
+        Intent intent = shadow.getNextStartedActivity();
+        assertNotNull(intent);
+        assertEquals("android.health.connect.action.HEALTH_HOME_SETTINGS", intent.getAction());
+        assertNull(intent.getPackage());
+        assertFalse(dialog.isShowing());
+    }
+
+    @Test
+    @Config(sdk = 33)
+    public void openHealthConnectOnAndroid13OpensInstalledAppWithoutChooser() {
+        installHealthConnectApp();
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        android.app.Dialog before = ShadowDialog.getLatestDialog();
+
+        assertTrue(((MaterialToolbar) activity.findViewById(R.id.toolbar)).getMenu()
+                .performIdentifierAction(R.id.action_open_hc, 0));
+        ShadowLooper.idleMainLooper();
+
+        assertSame(before, ShadowDialog.getLatestDialog());
+        Intent intent = ((ShadowActivity) Shadow.extract(activity)).getNextStartedActivity();
+        assertNotNull(intent);
+        assertEquals(StandaloneHealthConnect.SETTINGS_ACTION, intent.getAction());
+        assertEquals(StandaloneHealthConnect.PROVIDER_PACKAGE, intent.getPackage());
+    }
+
+    @Test
+    @Config(sdk = 34)
+    public void openHealthConnectWithoutAppOpensSystemSettingsWithoutChooser() {
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        android.app.Dialog before = ShadowDialog.getLatestDialog();
+
+        assertTrue(((MaterialToolbar) activity.findViewById(R.id.toolbar)).getMenu()
+                .performIdentifierAction(R.id.action_open_hc, 0));
+        ShadowLooper.idleMainLooper();
+
+        assertSame(before, ShadowDialog.getLatestDialog());
+        Intent intent = ((ShadowActivity) Shadow.extract(activity)).getNextStartedActivity();
+        assertNotNull(intent);
+        assertEquals("android.health.connect.action.HEALTH_HOME_SETTINGS", intent.getAction());
     }
 
     @Test
@@ -1593,6 +1688,38 @@ public final class HookSettingsActivityTest {
                 .getText().toString());
         assertEquals(400, preferences.getInt(HookConfig.KEY_HEALTH_STEP_COUNT, -1));
         assertNull(((ShadowActivity) Shadow.extract(activity)).getNextStartedActivity());
+    }
+
+    private static AlertDialog openHealthConnectChooser(HookSettingsActivity activity) {
+        assertTrue(((MaterialToolbar) activity.findViewById(R.id.toolbar)).getMenu()
+                .performIdentifierAction(R.id.action_open_hc, 0));
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        return dialog;
+    }
+
+    private static void assertHealthConnectOption(HookSettingsActivity activity, View row, int title,
+            int summary, boolean inUse) {
+        assertEquals(activity.getString(title),
+                ((TextView) row.findViewById(R.id.open_hc_option_title)).getText().toString());
+        assertEquals(activity.getString(summary),
+                ((TextView) row.findViewById(R.id.open_hc_option_summary)).getText().toString());
+        assertNotNull(((ImageView) row.findViewById(R.id.open_hc_option_icon)).getDrawable());
+        TextView badge = row.findViewById(R.id.open_hc_option_badge);
+        assertEquals(activity.getString(R.string.open_hc_in_use), badge.getText().toString());
+        assertEquals(inUse ? View.VISIBLE : View.GONE, badge.getVisibility());
+    }
+
+    private static void installHealthConnectApp() {
+        ShadowPackageManager packageManager = Shadow.extract(
+                RuntimeEnvironment.getApplication().getPackageManager());
+        PackageInfo app = new PackageInfo();
+        app.packageName = StandaloneHealthConnect.PROVIDER_PACKAGE;
+        app.applicationInfo = new ApplicationInfo();
+        app.applicationInfo.packageName = app.packageName;
+        app.applicationInfo.enabled = true;
+        packageManager.installPackage(app);
     }
 
     private void installHealthProvider(boolean enabled) {
