@@ -37,13 +37,16 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.ImageViewCompat;
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat;
 
+import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -350,11 +353,16 @@ public final class HookSettingsActivityTest {
     @Config(sdk = {28, 33}, qualifiers = "w320dp-h480dp")
     public void versionCardExplainsOlderAndroidWithoutReportingExtensionZero() {
         HookSettingsActivity activity = start(null);
-        View card = activity.findViewById(R.id.device_info_card);
-        View common = activity.findViewById(R.id.common_controls);
-        ViewGroup content = (ViewGroup) card.getParent();
+        ViewGroup home = activity.findViewById(R.id.home_content);
 
-        assertTrue(content.indexOfChild(card) < content.indexOfChild(common));
+        // Home lists the device first and then both checks, already open; steps carry none of it.
+        assertEquals(R.id.device_info_card, home.getChildAt(0).getId());
+        assertEquals(R.id.compatibility_check_card, home.getChildAt(1).getId());
+        assertEquals(R.id.app_check_card, home.getChildAt(2).getId());
+        assertTrue(activity.findViewById(R.id.hc_os_supports_result).isShown());
+        assertTrue(activity.findViewById(R.id.app_pikmin_row).isShown());
+        assertNull(((ViewGroup) activity.findViewById(R.id.steps_content))
+                .findViewById(R.id.device_info_card));
         assertEquals(activity.getString(R.string.device_info_extension_not_applicable, 34),
                 ((TextView) activity.findViewById(R.id.device_info_extension)).getText().toString());
         assertEquals(activity.getString(R.string.hc_probe_failed),
@@ -455,6 +463,18 @@ public final class HookSettingsActivityTest {
         Drawable settingsIcon = toolbar.getMenu().findItem(R.id.action_settings).getIcon();
         assertTrue(settingsIcon instanceof VectorDrawable || settingsIcon instanceof VectorDrawableCompat);
         assertTrue(toolbar.getMenu().findItem(R.id.action_about).isVisible());
+        assertEquals(3, toolbar.getMenu().size());
+        BottomNavigationView navigation = activity.findViewById(R.id.bottom_nav);
+        assertEquals(3, navigation.getMenu().size());
+        assertEquals(R.id.nav_home, navigation.getMenu().getItem(0).getItemId());
+        assertEquals(R.id.nav_steps, navigation.getMenu().getItem(1).getItemId());
+        assertEquals(R.id.nav_walk, navigation.getMenu().getItem(2).getItemId());
+        for (int index = 0; index < navigation.getMenu().size(); index++) {
+            Drawable icon = navigation.getMenu().getItem(index).getIcon();
+            assertTrue(icon instanceof VectorDrawable || icon instanceof VectorDrawableCompat);
+        }
+        assertEquals(R.id.nav_home, navigation.getSelectedItemId());
+        assertPageShown(activity, R.id.home_scroll);
         Drawable aboutIcon = toolbar.getMenu().findItem(R.id.action_about).getIcon();
         assertNotNull(aboutIcon);
         assertTrue(aboutIcon instanceof VectorDrawable || aboutIcon instanceof VectorDrawableCompat);
@@ -587,15 +607,26 @@ public final class HookSettingsActivityTest {
     @Config(sdk = {28, 33, 34}, qualifiers = "w320dp-h480dp")
     public void compatibilityCardsFollowModeSelectorAndOnlyAppearForHealthConnect() {
         HookSettingsActivity activity = start(null);
+        showStepsPage(activity);
         View common = activity.findViewById(R.id.common_controls);
         ViewGroup health = activity.findViewById(R.id.health_controls);
+        View recording = activity.findViewById(R.id.recording_controls);
         MaterialButtonToggleGroup mode = activity.findViewById(R.id.step_mode_group);
         ViewGroup content = (ViewGroup) common.getParent();
 
+        assertSame(activity.findViewById(R.id.steps_content), content);
         assertEquals(content, mode.getParent());
         assertTrue(content.indexOfChild(common) < content.indexOfChild(mode));
-        assertTrue(content.indexOfChild(mode) < content.indexOfChild(health));
+        // Each mode's switches sit directly under the selector with the same spacing.
+        assertEquals(content.indexOfChild(mode) + 1, content.indexOfChild(health));
+        assertEquals(content.indexOfChild(health) + 1, content.indexOfChild(recording));
+        ViewGroup.MarginLayoutParams healthMargins = (ViewGroup.MarginLayoutParams) health.getLayoutParams();
+        ViewGroup.MarginLayoutParams recordingMargins =
+                (ViewGroup.MarginLayoutParams) recording.getLayoutParams();
+        assertEquals(recordingMargins.topMargin, healthMargins.topMargin);
+        assertEquals(recordingMargins.bottomMargin, healthMargins.bottomMargin);
         assertEquals(R.id.sdk_hook_card, health.getChildAt(0).getId());
+        assertTrue(recording.isShown());
         assertNull(((ViewGroup) common).findViewById(R.id.sdk_hook_card));
         assertFalse(activity.findViewById(R.id.sdk_hook_card).isShown());
         assertEquals(View.GONE, activity.findViewById(R.id.standalone_hc_card).getVisibility());
@@ -604,6 +635,7 @@ public final class HookSettingsActivityTest {
 
         assertTrue(activity.findViewById(R.id.sdk_hook_card).isShown());
         assertFalse(activity.findViewById(R.id.standalone_hc_card).isShown());
+        assertFalse(recording.isShown());
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             assertFalse(activity.findViewById(R.id.sdk_hook_switch).isEnabled());
         }
@@ -619,11 +651,13 @@ public final class HookSettingsActivityTest {
         assertTrue(preferences.edit().putString(HookConfig.KEY_STEP_MODE,
                 HookConfig.MODE_HEALTH_CONNECT).commit());
         HookSettingsActivity activity = start(null);
+        showStepsPage(activity);
         AlertDialog dialog = openAppSettings(activity);
         MaterialSwitch experimental = dialog.findViewById(R.id.experimental_features_switch);
         MaterialSwitch colors = dialog.findViewById(R.id.use_dynamic_colors_switch);
         assertFalse(experimental.isChecked());
         assertTrue(colors.isChecked());
+        assertFalse(((MaterialSwitch) dialog.findViewById(R.id.walk_advanced_input_switch)).isChecked());
 
         experimental.performClick();
         assertTrue(preferences.getBoolean(HookConfig.KEY_EXPERIMENTAL_FEATURES_ENABLED, false));
@@ -637,6 +671,7 @@ public final class HookSettingsActivityTest {
         destroyActivity();
 
         activity = start(null);
+        showStepsPage(activity);
         dialog = openAppSettings(activity);
         assertTrue(((MaterialSwitch) dialog.findViewById(R.id.experimental_features_switch)).isChecked());
         assertTrue(activity.findViewById(R.id.standalone_hc_card).isShown());
@@ -684,6 +719,7 @@ public final class HookSettingsActivityTest {
         destroyActivity();
 
         activity = start(null);
+        showStepsPage(activity);
         assertFalse(((MaterialSwitch) activity.findViewById(R.id.standalone_hc_switch)).isChecked());
         dialog = openAppSettings(activity);
         ((MaterialSwitch) dialog.findViewById(R.id.experimental_features_switch)).performClick();
@@ -700,6 +736,7 @@ public final class HookSettingsActivityTest {
         assertTrue(preferences.edit()
                 .putBoolean(HookConfig.KEY_EXPERIMENTAL_FEATURES_ENABLED, true).commit());
         HookSettingsActivity activity = start(null);
+        showStepsPage(activity);
         ((TextInputEditText) activity.findViewById(R.id.step_count_input)).setText("1234");
         MaterialButtonToggleGroup modes = activity.findViewById(R.id.step_mode_group);
         modes.check(R.id.mode_health);
@@ -845,6 +882,173 @@ public final class HookSettingsActivityTest {
     }
 
     @Test
+    public void bottomNavigationShowsOnePageAndKeepsItAcrossRecreation() {
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        BottomNavigationView navigation = activity.findViewById(R.id.bottom_nav);
+        assertEquals(R.id.nav_home, navigation.getSelectedItemId());
+        assertPageShown(activity, R.id.home_scroll);
+
+        navigation.setSelectedItemId(R.id.nav_walk);
+        assertEquals(R.id.nav_walk, navigation.getSelectedItemId());
+        assertPageShown(activity, R.id.walk_scroll);
+
+        Bundle state = new Bundle();
+        controller.saveInstanceState(state);
+        destroyActivity();
+        activity = start(state);
+        navigation = activity.findViewById(R.id.bottom_nav);
+        assertEquals(R.id.nav_walk, navigation.getSelectedItemId());
+        assertPageShown(activity, R.id.walk_scroll);
+
+        navigation.setSelectedItemId(R.id.nav_steps);
+        assertPageShown(activity, R.id.steps_scroll);
+        destroyActivity();
+
+        // A new launch opens Home again.
+        activity = start(null);
+        assertPageShown(activity, R.id.home_scroll);
+    }
+
+    @Test
+    @Config(sdk = 36)
+    public void topBarLiftFollowsTheNewlySelectedPage() {
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        BottomNavigationView navigation = activity.findViewById(R.id.bottom_nav);
+        navigation.setSelectedItemId(R.id.nav_steps);
+        View root = activity.findViewById(R.id.settings_root);
+        float density = activity.getResources().getDisplayMetrics().density;
+        int width = Math.round(360 * density);
+        int height = Math.round(640 * density);
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, width, height);
+        AppBarLayout appBar = activity.findViewById(R.id.app_bar);
+        View steps = activity.findViewById(R.id.steps_scroll);
+        assertFalse(appBar.isLifted());
+
+        steps.scrollTo(0, Math.round(200 * density));
+        assertTrue(steps.canScrollVertically(-1));
+        assertTrue(appBar.isLifted());
+
+        // The navigation bar reports the old item while its listener runs; the new page decides.
+        navigation.setSelectedItemId(R.id.nav_walk);
+        assertFalse(appBar.isLifted());
+        navigation.setSelectedItemId(R.id.nav_steps);
+        assertTrue(appBar.isLifted());
+    }
+
+    @Test
+    public void walkPreviewEstimatesPaceAndTargetsWithoutStartingAnything() {
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        ((BottomNavigationView) activity.findViewById(R.id.bottom_nav)).setSelectedItemId(R.id.nav_walk);
+        // The test default is Recording mode, where walking is unavailable.
+        assertTrue(activity.findViewById(R.id.walk_hc_only_notice).isShown());
+        assertTrue(activity.findViewById(R.id.walk_preview_notice).isShown());
+        for (int id : new int[]{R.id.walk_start, R.id.walk_pause, R.id.walk_stop}) {
+            assertFalse(activity.findViewById(id).isEnabled());
+        }
+        // By default only the speed slider shows; the stride stays at its default.
+        Slider speed = activity.findViewById(R.id.walk_speed_slider);
+        assertTrue(speed.isShown());
+        assertFalse(activity.findViewById(R.id.walk_stride_layout).isShown());
+        assertFalse(activity.findViewById(R.id.walk_speed_layout).isShown());
+        assertEquals(WalkPace.MIN_SPEED_KMH, speed.getValueFrom(), 0);
+        assertEquals(WalkPace.MAX_SPEED_KMH, speed.getValueTo(), 0);
+        assertEquals(WalkPace.SPEED_STEP_KMH, speed.getStepSize(), 0);
+        assertEquals(WalkPace.DEFAULT_SPEED_KMH, speed.getValue(), 0);
+        assertWalkText(activity, R.id.walk_speed_value, "4.5 km/h");
+        assertWalkText(activity, R.id.walk_cadence, "約 107 步／分鐘");
+        assertEquals(View.GONE, activity.findViewById(R.id.walk_target_section).getVisibility());
+        assertWalkText(activity, R.id.walk_steps_value, "0 步");
+
+        MaterialButtonToggleGroup walkMode = activity.findViewById(R.id.walk_mode_group);
+        walkMode.check(R.id.walk_mode_target);
+        assertNotNull(((MaterialButton) activity.findViewById(R.id.walk_mode_target)).getIcon());
+        assertNull(((MaterialButton) activity.findViewById(R.id.walk_mode_continuous)).getIcon());
+        assertTrue(activity.findViewById(R.id.walk_target_section).isShown());
+        assertWalkText(activity, R.id.walk_target_estimate, "共 5,000 步，預計 47 分鐘");
+        assertWalkText(activity, R.id.walk_steps_value, "0／5,000 步");
+        assertWalkText(activity, R.id.walk_remaining, "剩餘 47 分鐘");
+
+        ((MaterialButtonToggleGroup) activity.findViewById(R.id.walk_target_type_group))
+                .check(R.id.walk_target_distance);
+        TextInputLayout target = activity.findViewById(R.id.walk_target_layout);
+        assertEquals("公里", String.valueOf(target.getSuffixText()));
+        assertWalkText(activity, R.id.walk_target_input, "3");
+        assertWalkText(activity, R.id.walk_target_estimate, "共 4,286 步，預計 41 分鐘");
+
+        speed.setValue(6f);
+        assertWalkText(activity, R.id.walk_speed_value, "6.0 km/h");
+        assertWalkText(activity, R.id.walk_cadence, "約 143 步／分鐘");
+        assertWalkText(activity, R.id.walk_target_estimate, "共 4,286 步，預計 30 分鐘");
+
+        ((MaterialButtonToggleGroup) activity.findViewById(R.id.step_mode_group)).check(R.id.mode_health);
+        assertEquals(View.GONE, activity.findViewById(R.id.walk_hc_only_notice).getVisibility());
+        assertNull(AvailableHealthConnectShadow.pendingSync);
+    }
+
+    @Test
+    public void walkAdvancedModeFromSettingsSwapsTheSliderForTypedSpeedAndStride() {
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        ((BottomNavigationView) activity.findViewById(R.id.bottom_nav)).setSelectedItemId(R.id.nav_walk);
+        Slider slider = activity.findViewById(R.id.walk_speed_slider);
+        slider.setValue(6f);
+
+        AlertDialog dialog = openAppSettings(activity);
+        MaterialSwitch advanced = dialog.findViewById(R.id.walk_advanced_input_switch);
+        assertFalse(advanced.isChecked());
+        advanced.performClick();
+        // Applies at once, behind the open dialog, and carries the slider speed over.
+        assertTrue(preferences.getBoolean(HookConfig.KEY_WALK_ADVANCED_INPUT, false));
+        assertTrue(activity.findViewById(R.id.walk_speed_layout).isShown());
+        assertTrue(activity.findViewById(R.id.walk_stride_layout).isShown());
+        assertFalse(slider.isShown());
+        assertWalkText(activity, R.id.walk_speed_input, "6.0");
+        assertWalkText(activity, R.id.walk_stride_input, "0.70");
+        assertWalkText(activity, R.id.walk_cadence, "約 143 步／分鐘");
+
+        TextView speed = activity.findViewById(R.id.walk_speed_input);
+        ((TextView) activity.findViewById(R.id.walk_stride_input)).setText("0.80");
+        assertWalkText(activity, R.id.walk_cadence, "約 125 步／分鐘");
+        speed.setText("");
+        assertWalkText(activity, R.id.walk_cadence, activity.getString(R.string.walk_cadence_invalid));
+        speed.setText("5.2");
+        assertWalkText(activity, R.id.walk_cadence, "約 108 步／分鐘");
+
+        // Back to the slider: the typed speed snaps to the slider and the stride returns to 0.70.
+        advanced.performClick();
+        assertFalse(preferences.getBoolean(HookConfig.KEY_WALK_ADVANCED_INPUT, true));
+        assertTrue(slider.isShown());
+        assertFalse(activity.findViewById(R.id.walk_advanced_inputs).isShown());
+        assertEquals(5f, slider.getValue(), 0);
+        assertWalkText(activity, R.id.walk_speed_value, "5.0 km/h");
+        assertWalkText(activity, R.id.walk_cadence, "約 119 步／分鐘");
+
+        // An empty typed speed leaves the slider where it was.
+        advanced.performClick();
+        speed.setText("");
+        advanced.performClick();
+        assertEquals(5f, slider.getValue(), 0);
+
+        advanced.performClick();
+        dialog.dismiss();
+        destroyActivity();
+        activity = start(null);
+        dismissStartupReminder();
+        ((BottomNavigationView) activity.findViewById(R.id.bottom_nav)).setSelectedItemId(R.id.nav_walk);
+        assertTrue(activity.findViewById(R.id.walk_stride_layout).isShown());
+        assertFalse(activity.findViewById(R.id.walk_speed_slider).isShown());
+    }
+
+    private static void assertWalkText(HookSettingsActivity activity, int id, String expected) {
+        assertEquals(expected, ((TextView) activity.findViewById(id)).getText().toString());
+    }
+
+    @Test
     @Config(shadows = DynamicColorsShadow.class)
     public void healthPermissionsPageUsesTheSameDynamicColorPreference() {
         try (ActivityController<HealthPermissionsActivity> privacy =
@@ -905,6 +1109,7 @@ public final class HookSettingsActivityTest {
         assertTrue(preferences.edit()
                 .putString(HookConfig.KEY_STEP_MODE, HookConfig.MODE_HEALTH_CONNECT).commit());
         HookSettingsActivity activity = start(null);
+        showStepsPage(activity);
         MaterialCardView card = activity.findViewById(R.id.step_action_card);
         assertSame(activity.findViewById(R.id.health_status), card.findViewById(R.id.health_status));
         assertSame(activity.findViewById(R.id.save_button), card.findViewById(R.id.save_button));
@@ -1001,6 +1206,7 @@ public final class HookSettingsActivityTest {
         try {
             HookSettingsActivity activity = start(null);
             dismissStartupReminder();
+            showStepsPage(activity);
             View root = activity.findViewById(R.id.settings_root);
             float density = activity.getResources().getDisplayMetrics().density;
             int width = Math.round(320 * density);
@@ -1034,6 +1240,7 @@ public final class HookSettingsActivityTest {
         try {
             HookSettingsActivity activity = start(null);
             dismissStartupReminder();
+            showStepsPage(activity);
             View root = activity.findViewById(R.id.settings_root);
             float density = activity.getResources().getDisplayMetrics().density;
             int width = Math.round(320 * density);
@@ -1182,6 +1389,7 @@ public final class HookSettingsActivityTest {
     public void stepWarningTracksTypedAndQuickAdjustmentThreshold() {
         assertTrue(preferences.edit().putBoolean(HookConfig.KEY_STEP_HOOK_ENABLED, true).commit());
         HookSettingsActivity activity = start(null);
+        showStepsPage(activity);
         TextInputEditText input = activity.findViewById(R.id.step_count_input);
         View warning = activity.findViewById(R.id.step_limit_warning);
 
@@ -1494,7 +1702,7 @@ public final class HookSettingsActivityTest {
     }
 
     private void assertActionCardFollowsStepControls(HookSettingsActivity activity) {
-        ViewGroup content = activity.findViewById(R.id.settings_content);
+        ViewGroup content = activity.findViewById(R.id.steps_content);
         View card = activity.findViewById(R.id.step_action_card);
         assertSame(content, card.getParent());
         boolean health = ((MaterialButtonToggleGroup) activity.findViewById(R.id.step_mode_group))
@@ -1541,6 +1749,17 @@ public final class HookSettingsActivityTest {
         ShadowLooper.idleMainLooper();
         if (ShadowDialog.getLatestDialog() != null) {
             ShadowDialog.getLatestDialog().dismiss();
+        }
+    }
+
+    private void showStepsPage(HookSettingsActivity activity) {
+        ((BottomNavigationView) activity.findViewById(R.id.bottom_nav)).setSelectedItemId(R.id.nav_steps);
+        assertPageShown(activity, R.id.steps_scroll);
+    }
+
+    private static void assertPageShown(HookSettingsActivity activity, int shownId) {
+        for (int id : new int[]{R.id.home_scroll, R.id.steps_scroll, R.id.walk_scroll}) {
+            assertEquals(id == shownId, activity.findViewById(id).isShown());
         }
     }
 

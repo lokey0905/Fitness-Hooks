@@ -52,10 +52,28 @@ final class SystemBarInsets {
 
     /** Header can be null for a scrolling screen without a toolbar. */
     static void apply(View root, @Nullable View header, View scroll) {
+        install(root, header, null, scroll);
+    }
+
+    /**
+     * For pages above a bottom navigation bar: the bar owns the bottom inset while the
+     * keyboard is closed. While it is open the bar hides, so every page scrolls above it.
+     */
+    static void applyWithBottomBar(View root, View header, View bottomBar, View... scrolls) {
+        install(root, header, bottomBar, scrolls);
+    }
+
+    private static void install(View root, @Nullable View header, @Nullable View bottomBar,
+            View... scrolls) {
         Padding rootPadding = new Padding(root);
         Padding headerPadding = header == null ? null : new Padding(header);
-        Padding scrollPadding = new Padding(scroll);
-        KeyboardState keyboardState = new KeyboardState();
+        Padding barPadding = bottomBar == null ? null : new Padding(bottomBar);
+        Padding[] scrollPaddings = new Padding[scrolls.length];
+        KeyboardState[] keyboardStates = new KeyboardState[scrolls.length];
+        for (int i = 0; i < scrolls.length; i++) {
+            scrollPaddings[i] = new Padding(scrolls[i]);
+            keyboardStates[i] = new KeyboardState();
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout());
@@ -71,9 +89,20 @@ final class SystemBarInsets {
             }
             // IME already includes the navigation area: taking the maximum avoids
             // adding that area twice and allows the last action to scroll above it.
-            scroll.setPadding(scrollPadding.left, scrollPadding.top, scrollPadding.right,
-                    scrollPadding.bottom + Math.max(bars.bottom, keyboard.bottom));
-            revealFocusWhenKeyboardGrows(scroll, keyboard.bottom, keyboardState);
+            int scrollBottom = Math.max(bars.bottom, keyboard.bottom);
+            if (bottomBar != null) {
+                boolean keyboardOpen = keyboard.bottom > 0;
+                bottomBar.setVisibility(keyboardOpen ? View.GONE : View.VISIBLE);
+                bottomBar.setPadding(barPadding.left, barPadding.top, barPadding.right,
+                        barPadding.bottom + bars.bottom);
+                scrollBottom = keyboardOpen ? keyboard.bottom : 0;
+            }
+            for (int i = 0; i < scrolls.length; i++) {
+                Padding padding = scrollPaddings[i];
+                scrolls[i].setPadding(padding.left, padding.top, padding.right,
+                        padding.bottom + scrollBottom);
+                revealFocusWhenKeyboardGrows(scrolls[i], keyboard.bottom, keyboardStates[i]);
+            }
             // All regions are handled at this one root, so children must not add them again.
             return WindowInsetsCompat.CONSUMED;
         });

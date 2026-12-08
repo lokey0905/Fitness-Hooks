@@ -18,6 +18,7 @@ import android.view.ViewGroup;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -26,20 +27,22 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.graphics.ColorUtils;
-import androidx.core.view.ViewCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -57,6 +60,8 @@ public final class HookSettingsActivity extends ComponentActivity {
     private MaterialSwitch sdkHookSwitch;
     private MaterialSwitch standaloneHcSwitch;
     private MaterialSwitch stepHookSwitch;
+    private AppBarLayout appBar;
+    private BottomNavigationView bottomNav;
     private TextView sdkHookSummary;
     private TextView standaloneHcSummary;
     private TextInputLayout stepCountLayout;
@@ -89,8 +94,6 @@ public final class HookSettingsActivity extends ComponentActivity {
     private int statusGeneration;
     private HealthConnectSteps.Availability availability;
     private HealthConnectSteps.Result healthPermission;
-    private boolean compatibilityExpansionChosen;
-    private boolean appExpansionChosen;
     private enum CheckState { PASSED, FAILED, UNKNOWN }
     private final Runnable hourCheck = new Runnable() {
         @Override
@@ -112,15 +115,36 @@ public final class HookSettingsActivity extends ComponentActivity {
         super.onCreate(savedInstanceState);
         SystemBarInsets.enable(this);
         setContentView(R.layout.activity_hook_settings);
-        AppBarLayout appBar = findViewById(R.id.app_bar);
-        View settingsScroll = findViewById(R.id.settings_scroll);
+        appBar = findViewById(R.id.app_bar);
+        bottomNav = findViewById(R.id.bottom_nav);
+        View[] pages = {findViewById(R.id.home_scroll), findViewById(R.id.steps_scroll),
+                findViewById(R.id.walk_scroll)};
         // The toolbar takes the status-bar inset so its 72dp minimum height keeps the original
         // geometry; the AppBarLayout around it paints the status-bar area too.
-        SystemBarInsets.apply(findViewById(R.id.settings_root), findViewById(R.id.toolbar),
-                settingsScroll);
-        // Top app bar: flat at rest, surfaceContainer once content scrolls beneath it.
-        settingsScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) ->
-                appBar.setLifted(view.canScrollVertically(-1)));
+        SystemBarInsets.applyWithBottomBar(findViewById(R.id.settings_root),
+                findViewById(R.id.toolbar), bottomNav, pages);
+        // Top app bar: flat at rest, surfaceContainer once the visible page scrolls beneath it.
+        for (View page : pages) {
+            page.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
+                if (view.getVisibility() == View.VISIBLE) {
+                    appBar.setLifted(view.canScrollVertically(-1));
+                }
+            });
+        }
+        bottomNav.setOnItemSelectedListener(item -> {
+            showPage(item.getItemId());
+            return true;
+        });
+        bottomNav.setOnItemReselectedListener(item -> {
+            View page = visiblePage();
+            if (page instanceof ScrollView) {
+                ((ScrollView) page).smoothScrollTo(0, 0);
+            }
+        });
+        int page = savedInstanceState == null ? R.id.nav_home
+                : savedInstanceState.getInt("selected_page", R.id.nav_home);
+        bottomNav.setSelectedItemId(page);
+        showPage(page);
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setTitle(
@@ -151,16 +175,6 @@ public final class HookSettingsActivity extends ComponentActivity {
         modeGroup = findViewById(R.id.step_mode_group);
         saveButton = findViewById(R.id.save_button);
         healthStatus = findViewById(R.id.health_status);
-        compatibilityExpansionChosen = savedInstanceState != null
-                && savedInstanceState.getBoolean("compatibility_expansion_chosen", false);
-        appExpansionChosen = savedInstanceState != null
-                && savedInstanceState.getBoolean("app_expansion_chosen", false);
-        bindDiagnosticsSection(R.id.compatibility_check_header, R.id.compatibility_check_details,
-                R.id.compatibility_check_arrow, savedInstanceState != null
-                        && savedInstanceState.getBoolean("compatibility_expanded", false));
-        bindDiagnosticsSection(R.id.app_check_header, R.id.app_check_details,
-                R.id.app_check_arrow, savedInstanceState != null
-                        && savedInstanceState.getBoolean("app_checks_expanded", false));
         findViewById(R.id.app_check_refresh).setOnClickListener(view -> refreshAppChecks());
         findViewById(R.id.step_details_button).setOnClickListener(view -> showStepDetails());
         permissionLauncher = registerForActivityResult(
@@ -185,6 +199,7 @@ public final class HookSettingsActivity extends ComponentActivity {
         bindSwitchRow(R.id.sdk_hook_row, sdkHookSwitch);
         bindSwitchRow(R.id.standalone_hc_row, standaloneHcSwitch);
         bindSwitchRow(R.id.step_hook_row, stepHookSwitch);
+        bindWalkPreview();
         saveButton.setOnClickListener(view -> primaryAction());
         findViewById(R.id.health_settings).setOnClickListener(
                 view -> openExternal(HealthConnectSteps.settingsIntent(this))
@@ -202,9 +217,9 @@ public final class HookSettingsActivity extends ComponentActivity {
             }
         });
 
-        modeGroup.addOnButtonCheckedListener((group, checkedId, checked) -> syncModeIcons());
+        modeGroup.addOnButtonCheckedListener((group, checkedId, checked) -> syncCheckIcons(group));
         loadSettings(savedInstanceState);
-        syncModeIcons();
+        syncCheckIcons(modeGroup);
         modeGroup.addOnButtonCheckedListener((group, checkedId, checked) -> {
             if (checked && !changingMode) {
                 selectMode(checkedId == R.id.mode_health
@@ -263,6 +278,9 @@ public final class HookSettingsActivity extends ComponentActivity {
                 HookConfig.DEFAULT_EXPERIMENTAL_FEATURES_ENABLED, false, () -> !busy && !restoringSync,
                 () -> refreshProviderChoice(Build.VERSION.SDK_INT >= 34 && preferences().getBoolean(
                         HookConfig.KEY_STANDALONE_HC_ENABLED, HookConfig.DEFAULT_STANDALONE_HC_ENABLED)));
+        bindPreferenceSwitch(content.findViewById(R.id.walk_advanced_input_switch),
+                HookConfig.KEY_WALK_ADVANCED_INPUT, HookConfig.DEFAULT_WALK_ADVANCED_INPUT, false,
+                () -> true, this::applyWalkInputMode);
         bindPreferenceSwitch(content.findViewById(R.id.use_dynamic_colors_switch),
                 HookConfig.KEY_DISABLE_DYNAMIC_COLORS,
                 HookConfig.DEFAULT_DISABLE_DYNAMIC_COLORS, true, () -> true, () -> {});
@@ -277,6 +295,149 @@ public final class HookSettingsActivity extends ComponentActivity {
                         recreate();
                     }
                 });
+    }
+
+    /** Called before the navigation bar updates its own selection, so it takes the new item. */
+    private void showPage(int itemId) {
+        View shown = pageFor(itemId);
+        for (int id : new int[]{R.id.home_scroll, R.id.steps_scroll, R.id.walk_scroll}) {
+            View page = findViewById(id);
+            page.setVisibility(page == shown ? View.VISIBLE : View.GONE);
+        }
+        appBar.setLifted(shown.canScrollVertically(-1));
+    }
+
+    private View visiblePage() {
+        return pageFor(bottomNav.getSelectedItemId());
+    }
+
+    private View pageFor(int itemId) {
+        return findViewById(itemId == R.id.nav_steps ? R.id.steps_scroll
+                : itemId == R.id.nav_walk ? R.id.walk_scroll : R.id.home_scroll);
+    }
+
+    /** Walk layout preview: estimates follow the inputs, but nothing starts or writes yet. */
+    private void bindWalkPreview() {
+        MaterialButtonToggleGroup walkMode = findViewById(R.id.walk_mode_group);
+        MaterialButtonToggleGroup targetType = findViewById(R.id.walk_target_type_group);
+        Slider speedSlider = findViewById(R.id.walk_speed_slider);
+        TextInputEditText speed = findViewById(R.id.walk_speed_input);
+        TextInputEditText stride = findViewById(R.id.walk_stride_input);
+        TextInputEditText target = findViewById(R.id.walk_target_input);
+        speed.setText(WalkPace.formatSpeed(WalkPace.DEFAULT_SPEED_KMH));
+        stride.setText(WalkPace.formatStride(WalkPace.DEFAULT_STRIDE_METERS));
+        target.setText(WalkPace.DEFAULT_TARGET_STEPS);
+        speedSlider.setLabelFormatter(this::speedLabel);
+        speedSlider.addOnChangeListener((slider, value, fromUser) -> refreshWalkPreview());
+        walkMode.addOnButtonCheckedListener((group, checkedId, checked) -> {
+            syncCheckIcons(group);
+            refreshWalkPreview();
+        });
+        targetType.addOnButtonCheckedListener((group, checkedId, checked) -> {
+            syncCheckIcons(group);
+            if (checked) {
+                target.setText(checkedId == R.id.walk_target_distance
+                        ? WalkPace.DEFAULT_TARGET_KM : WalkPace.DEFAULT_TARGET_STEPS);
+            }
+            refreshWalkPreview();
+        });
+        TextWatcher refresh = new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence text, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable text) {
+                refreshWalkPreview();
+            }
+        };
+        speed.addTextChangedListener(refresh);
+        stride.addTextChangedListener(refresh);
+        target.addTextChangedListener(refresh);
+        syncCheckIcons(walkMode);
+        syncCheckIcons(targetType);
+        applyWalkInputMode();
+    }
+
+    /** Shows the speed slider, or typed speed and stride in the advanced mode; the speed carries over. */
+    private void applyWalkInputMode() {
+        boolean advanced = preferences().getBoolean(HookConfig.KEY_WALK_ADVANCED_INPUT,
+                HookConfig.DEFAULT_WALK_ADVANCED_INPUT);
+        View inputs = findViewById(R.id.walk_advanced_inputs);
+        Slider slider = findViewById(R.id.walk_speed_slider);
+        TextView speed = findViewById(R.id.walk_speed_input);
+        boolean shown = inputs.getVisibility() == View.VISIBLE;
+        if (advanced && !shown) {
+            speed.setText(WalkPace.formatSpeed(slider.getValue()));
+        } else if (!advanced && shown) {
+            // An empty or invalid typed speed leaves the slider where it was.
+            slider.setValue(WalkPace.sliderSpeed(WalkPace.parse(speed.getText()), slider.getValue()));
+        }
+        inputs.setVisibility(advanced ? View.VISIBLE : View.GONE);
+        findViewById(R.id.walk_speed_slider_section).setVisibility(advanced ? View.GONE : View.VISIBLE);
+        refreshWalkPreview();
+    }
+
+    private String speedLabel(float speedKmh) {
+        return getString(R.string.walk_speed_value_format, WalkPace.formatSpeed(speedKmh));
+    }
+
+    private void refreshWalkPreview() {
+        boolean targetMode = ((MaterialButtonToggleGroup) findViewById(R.id.walk_mode_group))
+                .getCheckedButtonId() == R.id.walk_mode_target;
+        boolean distance = ((MaterialButtonToggleGroup) findViewById(R.id.walk_target_type_group))
+                .getCheckedButtonId() == R.id.walk_target_distance;
+        findViewById(R.id.walk_target_section).setVisibility(targetMode ? View.VISIBLE : View.GONE);
+        findViewById(R.id.walk_progress).setVisibility(targetMode ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.walk_mode_summary)).setText(targetMode
+                ? R.string.walk_mode_target_summary : R.string.walk_mode_continuous_summary);
+        TextInputLayout targetLayout = findViewById(R.id.walk_target_layout);
+        targetLayout.setHint(getString(distance
+                ? R.string.walk_target_distance_hint : R.string.walk_target_steps_hint));
+        targetLayout.setSuffixText(getString(distance ? R.string.walk_distance_unit : R.string.step_unit));
+
+        Slider slider = findViewById(R.id.walk_speed_slider);
+        ((TextView) findViewById(R.id.walk_speed_value)).setText(speedLabel(slider.getValue()));
+        // The slider mode always walks with the default stride.
+        boolean advanced = findViewById(R.id.walk_advanced_inputs).getVisibility() == View.VISIBLE;
+        double strideMeters = advanced
+                ? WalkPace.parse(((TextView) findViewById(R.id.walk_stride_input)).getText())
+                : WalkPace.DEFAULT_STRIDE_METERS;
+        double speedKmh = advanced
+                ? WalkPace.parse(((TextView) findViewById(R.id.walk_speed_input)).getText())
+                : slider.getValue();
+        int pace = WalkPace.stepsPerMinute(speedKmh, strideMeters);
+        ((TextView) findViewById(R.id.walk_cadence)).setText(pace > 0
+                ? getString(R.string.walk_cadence_format, pace) : getString(R.string.walk_cadence_invalid));
+        double targetValue = WalkPace.parse(((TextView) findViewById(R.id.walk_target_input)).getText());
+        long targetSteps = distance ? WalkPace.stepsForDistance(targetValue, strideMeters)
+                : targetValue > 0 ? Math.round(targetValue) : 0;
+        long minutes = WalkPace.minutesFor(targetSteps, pace);
+        NumberFormat count = NumberFormat.getIntegerInstance();
+        ((TextView) findViewById(R.id.walk_target_estimate)).setText(minutes > 0
+                ? getString(R.string.walk_target_estimate_format, count.format(targetSteps),
+                        formatDuration(minutes))
+                : getString(R.string.walk_target_estimate_invalid));
+        ((TextView) findViewById(R.id.walk_steps_value)).setText(targetMode && targetSteps > 0
+                ? getString(R.string.walk_target_progress_format, count.format(0), count.format(targetSteps))
+                : getString(R.string.walk_steps_format, count.format(0)));
+        ((TextView) findViewById(R.id.walk_elapsed)).setText(
+                getString(R.string.walk_elapsed_format, formatDuration(0)));
+        TextView remaining = findViewById(R.id.walk_remaining);
+        remaining.setVisibility(targetMode && minutes > 0 ? View.VISIBLE : View.GONE);
+        remaining.setText(getString(R.string.walk_remaining_format, formatDuration(minutes)));
+    }
+
+    private String formatDuration(long minutes) {
+        long hours = minutes / 60;
+        long rest = minutes % 60;
+        if (hours == 0) {
+            return getString(R.string.walk_duration_minutes, (int) rest);
+        }
+        return rest == 0 ? getString(R.string.walk_duration_hours, (int) hours)
+                : getString(R.string.walk_duration_hours_minutes, (int) hours, (int) rest);
     }
 
     private void bindPreferenceSwitch(MaterialSwitch toggle, String key, boolean defaultValue,
@@ -430,12 +591,7 @@ public final class HookSettingsActivity extends ComponentActivity {
         outState.putString("health_draft", healthDraft);
         outState.putLong("health_hour", healthHour);
         outState.putBoolean("sync_pending", busy || restoringSync);
-        outState.putBoolean("compatibility_expanded",
-                findViewById(R.id.compatibility_check_details).getVisibility() == View.VISIBLE);
-        outState.putBoolean("app_checks_expanded",
-                findViewById(R.id.app_check_details).getVisibility() == View.VISIBLE);
-        outState.putBoolean("compatibility_expansion_chosen", compatibilityExpansionChosen);
-        outState.putBoolean("app_expansion_chosen", appExpansionChosen);
+        outState.putInt("selected_page", bottomNav.getSelectedItemId());
         super.onSaveInstanceState(outState);
     }
 
@@ -731,10 +887,6 @@ public final class HookSettingsActivity extends ComponentActivity {
                 ? CheckState.FAILED : supported == null || osSupported == null
                 ? CheckState.UNKNOWN : CheckState.PASSED;
         setDiagnosticsSummary(R.id.compatibility_check_summary, summary);
-        if (!compatibilityExpansionChosen) {
-            setDiagnosticsExpanded(R.id.compatibility_check_header, R.id.compatibility_check_details,
-                    R.id.compatibility_check_arrow, summary == CheckState.FAILED);
-        }
     }
 
     private Boolean setCompatibilityResult(int iconId, int resultId, BooleanSupplier check) {
@@ -754,43 +906,12 @@ public final class HookSettingsActivity extends ComponentActivity {
         return passed;
     }
 
-    private void bindDiagnosticsSection(int headerId, int detailsId, int arrowId, boolean expanded) {
-        View header = findViewById(headerId);
-        setDiagnosticsExpanded(headerId, detailsId, arrowId, expanded);
-        header.setOnClickListener(view -> {
-            if (headerId == R.id.compatibility_check_header) {
-                compatibilityExpansionChosen = true;
-            } else {
-                appExpansionChosen = true;
-            }
-            setDiagnosticsExpanded(headerId, detailsId, arrowId,
-                    findViewById(detailsId).getVisibility() != View.VISIBLE);
-        });
-    }
-
-    private void setDiagnosticsExpanded(int headerId, int detailsId, int arrowId, boolean expanded) {
-        findViewById(detailsId).setVisibility(expanded ? View.VISIBLE : View.GONE);
-        findViewById(arrowId).setRotation(expanded ? 180f : 0f);
-        View header = findViewById(headerId);
-        ViewCompat.setStateDescription(header, getString(expanded
-                ? R.string.diagnostics_expanded : R.string.diagnostics_collapsed));
-        header.setTooltipText(getString(expanded
-                ? R.string.diagnostics_collapse : R.string.diagnostics_expand));
-    }
-
     private void refreshAppChecks() {
         if (!resumed || destroying || isFinishing()) return;
         String[] packages = {ConfigTransport.FIT_PACKAGE, ConfigTransport.HC_PACKAGE,
                 ConfigTransport.TARGET_PACKAGE};
-        boolean missing = false;
         for (String packageName : packages) {
-            AppInstallation.State state = AppInstallation.check(this, packageName);
-            if (state == AppInstallation.State.NOT_INSTALLED) missing = true;
-            setInstallationResult(packageName, state);
-        }
-        if (!appExpansionChosen) {
-            setDiagnosticsExpanded(R.id.app_check_header, R.id.app_check_details,
-                    R.id.app_check_arrow, missing);
+            setInstallationResult(packageName, AppInstallation.check(this, packageName));
         }
     }
 
@@ -881,6 +1002,7 @@ public final class HookSettingsActivity extends ComponentActivity {
         findViewById(R.id.sdk_hook_row).setEnabled(sdkHookSwitch.isEnabled());
         findViewById(R.id.standalone_hc_row).setEnabled(standaloneHcSwitch.isEnabled());
         findViewById(R.id.step_hook_row).setEnabled(stepHookSwitch.isEnabled());
+        findViewById(R.id.walk_hc_only_notice).setVisibility(health ? View.GONE : View.VISIBLE);
         findViewById(R.id.mode_recording).setEnabled(!working);
         findViewById(R.id.mode_health).setEnabled(!working);
         boolean available = availability == HealthConnectSteps.Availability.AVAILABLE;
@@ -1223,9 +1345,9 @@ public final class HookSettingsActivity extends ComponentActivity {
     }
 
     /** M3 segmented button: only the selected segment shows a checkmark. */
-    private void syncModeIcons() {
-        for (int i = 0; i < modeGroup.getChildCount(); i++) {
-            View child = modeGroup.getChildAt(i);
+    private void syncCheckIcons(MaterialButtonToggleGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
             if (child instanceof MaterialButton) {
                 MaterialButton button = (MaterialButton) child;
                 button.setIcon(button.isChecked()

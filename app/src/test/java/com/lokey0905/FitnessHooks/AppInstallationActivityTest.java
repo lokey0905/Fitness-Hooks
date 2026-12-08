@@ -15,7 +15,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.VectorDrawable;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.core.view.ViewCompat;
 import androidx.core.widget.ImageViewCompat;
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat;
 
@@ -85,73 +84,25 @@ public final class AppInstallationActivityTest {
     }
 
     @Test
-    public void sectionsStartCollapsedAndCanBeExpandedIndependently() {
-        HookSettingsActivity activity = start(null);
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
-        assertVisibility(R.id.app_check_details, View.GONE);
-        assertText(R.id.compatibility_check_summary, R.string.hc_probe_passed);
-
-        activity.findViewById(R.id.compatibility_check_header).performClick();
-        assertVisibility(R.id.compatibility_check_details, View.VISIBLE);
-        assertVisibility(R.id.app_check_details, View.GONE);
-        assertEquals(activity.getString(R.string.diagnostics_expanded),
-                ViewCompat.getStateDescription(activity.findViewById(R.id.compatibility_check_header)));
-
-        activity.findViewById(R.id.app_check_header).performClick();
-        activity.findViewById(R.id.compatibility_check_header).performClick();
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
-        assertVisibility(R.id.app_check_details, View.VISIBLE);
-        assertEquals(180f, activity.findViewById(R.id.app_check_arrow).getRotation(), 0f);
-        assertEquals(activity.getString(R.string.diagnostics_collapsed),
-                ViewCompat.getStateDescription(activity.findViewById(R.id.compatibility_check_header)));
-    }
-
-    @Test
-    public void manuallyCollapsedFailuresStayCollapsedAfterRefreshAndRecreation() {
+    public void homePageListsBothChecksWithoutCollapsingThem() {
         ProbeShadow.supported = false;
         InstallationShadow.states.put(ConfigTransport.FIT_PACKAGE, AppInstallation.State.NOT_INSTALLED);
         HookSettingsActivity activity = start(null);
-        assertVisibility(R.id.compatibility_check_details, View.VISIBLE);
-        assertVisibility(R.id.app_check_details, View.VISIBLE);
-        activity.findViewById(R.id.app_check_header).performClick();
-        activity.findViewById(R.id.compatibility_check_header).performClick();
-        resumeAgain();
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
-        assertVisibility(R.id.app_check_details, View.GONE);
+        // Home opens first and shows every check row; there is nothing to expand.
+        assertShown(R.id.compatibility_check_card);
+        assertShown(R.id.hc_is_supported_result);
+        assertShown(R.id.hc_os_supports_result);
+        assertShown(R.id.app_check_card);
+        assertShown(R.id.app_fit_row);
+        assertShown(R.id.app_check_refresh);
         assertText(R.id.compatibility_check_summary, R.string.hc_probe_failed);
         assertText(R.id.app_fit_result, R.string.app_check_not_installed);
-
-        Bundle state = new Bundle();
-        controller.saveInstanceState(state);
-        destroy();
-
-        start(state);
-        resumeAgain();
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
-        assertVisibility(R.id.app_check_details, View.GONE);
-        destroy();
-
-        start(null);
-        assertVisibility(R.id.compatibility_check_details, View.VISIBLE);
-        assertVisibility(R.id.app_check_details, View.VISIBLE);
-    }
-
-    @Test
-    public void manualExpansionSurvivesRecoveryAndRecreationUntilANewLaunch() {
-        ProbeShadow.supported = false;
-        InstallationShadow.states.put(ConfigTransport.FIT_PACKAGE, AppInstallation.State.NOT_INSTALLED);
-        HookSettingsActivity activity = start(null);
-        // Explicitly close and reopen, so these expansions represent the user's choice.
-        activity.findViewById(R.id.compatibility_check_header).performClick();
-        activity.findViewById(R.id.compatibility_check_header).performClick();
-        activity.findViewById(R.id.app_check_header).performClick();
-        activity.findViewById(R.id.app_check_header).performClick();
 
         ProbeShadow.supported = true;
         InstallationShadow.states.put(ConfigTransport.FIT_PACKAGE, AppInstallation.State.INSTALLED);
         resumeAgain();
-        assertVisibility(R.id.compatibility_check_details, View.VISIBLE);
-        assertVisibility(R.id.app_check_details, View.VISIBLE);
+        assertShown(R.id.hc_is_supported_result);
+        assertShown(R.id.app_fit_row);
         assertText(R.id.compatibility_check_summary, R.string.hc_probe_passed);
         assertText(R.id.app_fit_result, R.string.app_check_installed);
 
@@ -159,13 +110,9 @@ public final class AppInstallationActivityTest {
         controller.saveInstanceState(state);
         destroy();
         start(state);
-        assertVisibility(R.id.compatibility_check_details, View.VISIBLE);
-        assertVisibility(R.id.app_check_details, View.VISIBLE);
-        destroy();
-
-        start(null);
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
-        assertVisibility(R.id.app_check_details, View.GONE);
+        assertShown(R.id.hc_os_supports_result);
+        assertShown(R.id.app_pikmin_row);
+        assertText(R.id.compatibility_check_summary, R.string.hc_probe_passed);
     }
 
     @Test
@@ -183,7 +130,6 @@ public final class AppInstallationActivityTest {
     @Test
     public void switchingModesAndExperimentalSettingKeepsTheSameThreeApps() {
         HookSettingsActivity activity = start(null);
-        activity.findViewById(R.id.app_check_header).performClick();
         MaterialButtonToggleGroup modes = activity.findViewById(R.id.step_mode_group);
         modes.check(R.id.mode_health);
         dismissDialog();
@@ -207,12 +153,10 @@ public final class AppInstallationActivityTest {
     }
 
     @Test
-    public void missingAppsExpandTheSectionAndSuccessfulRefreshCollapsesIt() {
+    public void missingAppsShowErrorsUntilARefreshFindsThem() {
         InstallationShadow.states.put(ConfigTransport.HC_PACKAGE, AppInstallation.State.NOT_INSTALLED);
         InstallationShadow.states.put(ConfigTransport.TARGET_PACKAGE, AppInstallation.State.NOT_INSTALLED);
         HookSettingsActivity activity = start(null);
-        assertVisibility(R.id.app_check_details, View.VISIBLE);
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
         assertStatusIcon(R.id.app_fit_icon, androidx.appcompat.R.attr.colorPrimary);
         assertStatusIcon(R.id.app_hc_icon, androidx.appcompat.R.attr.colorError);
         assertStatusIcon(R.id.app_pikmin_icon, androidx.appcompat.R.attr.colorError);
@@ -222,19 +166,17 @@ public final class AppInstallationActivityTest {
         InstallationShadow.states.put(ConfigTransport.HC_PACKAGE, AppInstallation.State.INSTALLED);
         InstallationShadow.states.put(ConfigTransport.TARGET_PACKAGE, AppInstallation.State.INSTALLED);
         activity.findViewById(R.id.app_check_refresh).performClick();
-        assertVisibility(R.id.app_check_details, View.GONE);
+        assertAllRowsPresent();
         assertText(R.id.app_hc_result, R.string.app_check_installed);
         assertStatusIcon(R.id.app_pikmin_icon, androidx.appcompat.R.attr.colorPrimary);
     }
 
     @Test
-    public void unknownResultsDoNotAutoExpandButKnownFailuresStillDo() {
+    public void unknownResultsStayDistinctFromKnownFailures() {
         // PackageManager exceptions map to UNKNOWN in AppInstallation; this checks its UI contract.
         InstallationShadow.states.put(ConfigTransport.HC_PACKAGE, AppInstallation.State.UNKNOWN);
         ProbeShadow.throwSupport = true;
         start(null);
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
-        assertVisibility(R.id.app_check_details, View.GONE);
         assertText(R.id.compatibility_check_summary, R.string.hc_probe_unknown);
         assertText(R.id.hc_is_supported_result, R.string.hc_probe_unknown);
         assertText(R.id.app_hc_result, R.string.app_check_unknown);
@@ -242,13 +184,10 @@ public final class AppInstallationActivityTest {
 
         ProbeShadow.osSupported = false;
         resumeAgain();
-        assertVisibility(R.id.compatibility_check_details, View.VISIBLE);
-        assertVisibility(R.id.app_check_details, View.GONE);
         assertText(R.id.compatibility_check_summary, R.string.hc_probe_failed);
 
         InstallationShadow.states.put(ConfigTransport.TARGET_PACKAGE, AppInstallation.State.NOT_INSTALLED);
         resumeAgain();
-        assertVisibility(R.id.app_check_details, View.VISIBLE);
         assertText(R.id.app_hc_result, R.string.app_check_unknown);
         assertText(R.id.app_pikmin_result, R.string.app_check_not_installed);
         assertStatusIcon(R.id.app_pikmin_icon, androidx.appcompat.R.attr.colorError);
@@ -275,28 +214,22 @@ public final class AppInstallationActivityTest {
     }
 
     @Test
-    public void automaticExpansionAndRefreshRemainIndependentBetweenSections() {
+    public void appRefreshKeepsTheLastCompatibilityResult() {
         ProbeShadow.supported = false;
         HookSettingsActivity activity = start(null);
-        assertVisibility(R.id.compatibility_check_details, View.VISIBLE);
-        assertVisibility(R.id.app_check_details, View.GONE);
         assertText(R.id.compatibility_check_summary, R.string.hc_probe_failed);
 
         ProbeShadow.supported = true;
         InstallationShadow.states.put(ConfigTransport.HC_PACKAGE, AppInstallation.State.NOT_INSTALLED);
         resumeAgain();
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
-        assertVisibility(R.id.app_check_details, View.VISIBLE);
         assertText(R.id.compatibility_check_summary, R.string.hc_probe_passed);
         assertText(R.id.app_hc_result, R.string.app_check_not_installed);
 
         ProbeShadow.supported = false;
         InstallationShadow.states.put(ConfigTransport.HC_PACKAGE, AppInstallation.State.INSTALLED);
         activity.findViewById(R.id.app_check_refresh).performClick();
-        assertVisibility(R.id.app_check_details, View.GONE);
         assertText(R.id.app_hc_result, R.string.app_check_installed);
         // App-only refresh must not replace the last compatibility result.
-        assertVisibility(R.id.compatibility_check_details, View.GONE);
         assertText(R.id.compatibility_check_summary, R.string.hc_probe_passed);
     }
 
@@ -330,6 +263,10 @@ public final class AppInstallationActivityTest {
 
     private void assertVisibility(int id, int expected) {
         assertEquals(expected, controller.get().findViewById(id).getVisibility());
+    }
+
+    private void assertShown(int id) {
+        assertTrue(controller.get().findViewById(id).isShown());
     }
 
     private void assertText(int id, int expectedString) {

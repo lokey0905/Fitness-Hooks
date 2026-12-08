@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom navigation: system checks, manual step editing, and walking. -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_home"
+        android:icon="@drawable/ic_home_outline"
+        android:title="@string/page_home" />
+    <item
+        android:id="@+id/nav_steps"
+        android:icon="@drawable/ic_tune"
+        android:title="@string/page_steps" />
+    <item
+        android:id="@+id/nav_walk"
+        android:icon="@drawable/ic_directions_walk"
+        android:title="@string/page_walk" />
+</menu>

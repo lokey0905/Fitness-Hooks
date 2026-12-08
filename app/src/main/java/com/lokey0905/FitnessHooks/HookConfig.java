@@ -10,6 +10,8 @@ final class HookConfig {
     static final String KEY_EXPERIMENTAL_FEATURES_ENABLED = "experimental_features_enabled";
     static final String KEY_STANDALONE_HC_ENABLED = "standalone_hc_enabled";
     static final String KEY_DISABLE_DYNAMIC_COLORS = "disable_dynamic_colors";
+    /** App-only: the walk page shows typed speed and stride instead of the speed slider. */
+    static final String KEY_WALK_ADVANCED_INPUT = "walk_advanced_input";
     static final String KEY_STEP_HOOK_ENABLED = "step_hook_enabled";
     static final String KEY_STEP_COUNT = "step_count";
     static final String KEY_STEP_MODE = "step_mode";
@@ -22,6 +24,7 @@ final class HookConfig {
     static final boolean DEFAULT_EXPERIMENTAL_FEATURES_ENABLED = false;
     static final boolean DEFAULT_STANDALONE_HC_ENABLED = false;
     static final boolean DEFAULT_DISABLE_DYNAMIC_COLORS = false;
+    static final boolean DEFAULT_WALK_ADVANCED_INPUT = false;
     static final boolean DEFAULT_STEP_HOOK_ENABLED = false;
     static final int DEFAULT_STEP_COUNT = 1000;
     static final int MAX_STEP_COUNT = 1_000_000;

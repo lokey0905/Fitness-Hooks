@@ -31,10 +31,6 @@
     <string name="app_check_not_installed">未安裝（目前使用者）</string>
     <string name="app_check_unknown">無法判定</string>
     <string name="app_check_explanation">檢查目前 Android 使用者的 App 安裝狀態，無須先開啟；Health Connect 包含系統版或 App 版。</string>
-    <string name="diagnostics_expand">展開</string>
-    <string name="diagnostics_collapse">收合</string>
-    <string name="diagnostics_expanded">已展開</string>
-    <string name="diagnostics_collapsed">已收合</string>
     <string name="app_settings_title">設定</string>
     <string name="open_hc_title">開啟 Health Connect</string>
     <string name="open_hc_app">App 版 Health Connect</string>
@@ -42,6 +38,8 @@
     <string name="app_settings_done">完成</string>
     <string name="experimental_features">啟用實驗性功能</string>
     <string name="experimental_features_summary">顯示測試中的相容選項；關閉時停止套用並保留選擇。</string>
+    <string name="walk_advanced_input">走路進階模式</string>
+    <string name="walk_advanced_input_summary">在「走路」頁改用數值輸入速度與步幅；關閉時只用拉桿調整速度，步幅以 0.70 公尺計算。</string>
     <string name="use_dynamic_colors">使用動態色彩</string>
     <string name="use_dynamic_colors_summary">支援時使用系統桌布配色；關閉則使用 App 綠色主題，關閉此視窗後套用。</string>
     <string name="about_title">關於此 App</string>
@@ -130,4 +128,39 @@
     <string name="saved">設定已儲存並送出。</string>
     <string name="save_failed">設定儲存失敗</string>
     <string name="invalid_step_count">步數必須介於 0 到 1,000,000</string>
+    <string name="page_home">首頁</string>
+    <string name="page_steps">步數</string>
+    <string name="page_walk">走路</string>
+    <string name="walk_preview_notice">版面預覽：自動走路功能尚未加入，按鈕目前不會動作。</string>
+    <string name="walk_hc_only">自動走路只支援 Health Connect 模式，請先在「步數」頁切換。</string>
+    <string name="walk_mode_continuous">持續增步</string>
+    <string name="walk_mode_target">定量任務</string>
+    <string name="walk_mode_continuous_summary">依速度持續累積步數，每分鐘寫入 Health Connect，可隨時暫停或停止。</string>
+    <string name="walk_mode_target_summary">設定目標步數或距離，依速度逐步寫入，達標後自動停止。</string>
+    <string name="walk_speed">速度</string>
+    <string name="walk_speed_unit" translatable="false">km/h</string>
+    <string name="walk_speed_value_format" translatable="false">%1$s km/h</string>
+    <string name="walk_stride">步幅</string>
+    <string name="walk_stride_unit">公尺</string>
+    <string name="walk_cadence_format">約 %1$d 步／分鐘</string>
+    <string name="walk_cadence_invalid">請輸入大於 0 的速度與步幅</string>
+    <string name="walk_target_steps">步數</string>
+    <string name="walk_target_distance">距離</string>
+    <string name="walk_target_steps_hint">目標步數</string>
+    <string name="walk_target_distance_hint">目標距離</string>
+    <string name="walk_distance_unit">公里</string>
+    <string name="walk_target_estimate_format">共 %1$s 步，預計 %2$s</string>
+    <string name="walk_target_estimate_invalid">請輸入大於 0 的目標</string>
+    <string name="walk_duration_minutes">%1$d 分鐘</string>
+    <string name="walk_duration_hours">%1$d 小時</string>
+    <string name="walk_duration_hours_minutes">%1$d 小時 %2$d 分鐘</string>
+    <string name="walk_status_title">走路狀態</string>
+    <string name="walk_status_idle">尚未開始</string>
+    <string name="walk_steps_format">%1$s 步</string>
+    <string name="walk_target_progress_format">%1$s／%2$s 步</string>
+    <string name="walk_elapsed_format">已經過 %1$s</string>
+    <string name="walk_remaining_format">剩餘 %1$s</string>
+    <string name="walk_start">開始</string>
+    <string name="walk_pause">暫停</string>
+    <string name="walk_stop">停止</string>
 </resources>

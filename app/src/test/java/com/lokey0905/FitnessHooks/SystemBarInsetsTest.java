@@ -68,6 +68,48 @@ public final class SystemBarInsetsTest {
     }
 
     @Test
+    public void bottomBarOwnsTheNavigationInsetUntilTheKeyboardOpens() {
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            LinearLayout root = new LinearLayout(activity);
+            root.setOrientation(LinearLayout.VERTICAL);
+            View toolbar = new View(activity);
+            FrameLayout pages = new FrameLayout(activity);
+            ScrollView first = new ScrollView(activity);
+            first.setPadding(1, 2, 3, 4);
+            ScrollView second = new ScrollView(activity);
+            second.setPadding(5, 6, 7, 8);
+            View bar = new View(activity);
+            bar.setPadding(9, 10, 11, 12);
+            pages.addView(first);
+            pages.addView(second);
+            root.addView(toolbar, new LinearLayout.LayoutParams(-1, 72));
+            root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+            root.addView(bar, new LinearLayout.LayoutParams(-1, 80));
+            activity.setContentView(root);
+            SystemBarInsets.applyWithBottomBar(root, toolbar, bar, first, second);
+
+            ViewCompat.dispatchApplyWindowInsets(root, insets(Insets.of(0, 24, 0, 48), Insets.NONE, 0));
+            assertEquals(View.VISIBLE, bar.getVisibility());
+            assertPadding(bar, 9, 10, 11, 60);
+            assertPadding(first, 1, 2, 3, 4);
+            assertPadding(second, 5, 6, 7, 8);
+            assertPadding(toolbar, 0, 24, 0, 0);
+
+            // The keyboard covers the bar, so it hides and every page scrolls above the keyboard.
+            ViewCompat.dispatchApplyWindowInsets(root, insets(Insets.of(0, 24, 0, 48), Insets.NONE, 300));
+            assertEquals(View.GONE, bar.getVisibility());
+            assertPadding(first, 1, 2, 3, 304);
+            assertPadding(second, 5, 6, 7, 308);
+
+            ViewCompat.dispatchApplyWindowInsets(root, insets(Insets.of(0, 24, 0, 48), Insets.NONE, 0));
+            assertEquals(View.VISIBLE, bar.getVisibility());
+            assertPadding(bar, 9, 10, 11, 60);
+            assertPadding(first, 1, 2, 3, 4);
+        }
+    }
+
+    @Test
     public void screenWithoutToolbarKeepsItsViewportBelowTopInsets() {
         try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup()) {
             Activity activity = controller.get();
