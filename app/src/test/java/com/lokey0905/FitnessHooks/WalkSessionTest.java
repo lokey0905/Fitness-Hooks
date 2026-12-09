@@ -110,4 +110,51 @@ public class WalkSessionTest {
         walk.notifyChanged();
         assertEquals(1, calls[0]);
     }
+
+    @Test
+    public void nextStepFallsDueByTheWalkingTime() {
+        WalkSession walk = new WalkSession();
+        walk.start(100, 0, 0);
+        assertEquals(600, walk.millisUntilNextStep(0));
+        assertEquals(550, walk.millisUntilNextStep(650));
+
+        // 107 steps a minute: the first step is due at 561 ms, not at 560.
+        walk.start(107, 0, 0);
+        assertEquals(561, walk.millisUntilNextStep(0));
+        assertEquals(0, walk.dueSteps(560));
+        assertEquals(1, walk.dueSteps(561));
+
+        walk.pause(1_000);
+        assertEquals(-1, walk.millisUntilNextStep(1_000));
+
+        walk.start(100, 2, 0);
+        assertEquals(50, walk.millisUntilNextStep(1_150));
+        assertEquals(-1, walk.millisUntilNextStep(1_200));
+    }
+
+    @Test
+    public void clearingForgetsOnlyAFinishedWalk() {
+        WalkSession walk = new WalkSession();
+        int[] calls = {0};
+        walk.addListener(() -> calls[0]++);
+        walk.start(100, 0, 0);
+        walk.addWritten(100);
+        walk.clearFinished();
+        assertEquals(WalkSession.State.RUNNING, walk.state());
+        assertEquals(0, calls[0]);
+
+        walk.finish(false, 60_000);
+        assertTrue(walk.isFinished());
+        walk.clearFinished();
+        assertEquals(WalkSession.State.IDLE, walk.state());
+        assertFalse(walk.isFinished());
+        assertEquals(0, walk.writtenSteps());
+        assertEquals(0, walk.stepsPerMinute());
+        assertEquals(0, walk.activeMillis(120_000));
+        assertEquals(1, calls[0]);
+
+        walk.start(100, 100, 0);
+        walk.finish(true, 60_000);
+        assertTrue(walk.isFinished());
+    }
 }

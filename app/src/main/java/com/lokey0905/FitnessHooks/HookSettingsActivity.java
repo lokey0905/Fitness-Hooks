@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.text.format.DateUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
@@ -95,9 +96,7 @@ public final class HookSettingsActivity extends ComponentActivity {
         @Override
         public void run() {
             refreshWalkStatus();
-            if (resumed && walk.state() == WalkSession.State.RUNNING) {
-                handler.postDelayed(this, 1000);
-            }
+            scheduleWalkTick();
         }
     };
     private String selectedMode;
@@ -378,6 +377,11 @@ public final class HookSettingsActivity extends ComponentActivity {
             page.setVisibility(page == shown ? View.VISIBLE : View.GONE);
         }
         appBar.setLifted(shown.canScrollVertically(-1));
+        // The walk card only counts along while it is in view.
+        handler.removeCallbacks(walkTicker);
+        if (resumed) {
+            handler.post(walkTicker);
+        }
     }
 
     private View visiblePage() {
@@ -487,6 +491,11 @@ public final class HookSettingsActivity extends ComponentActivity {
                 ? getString(R.string.walk_target_estimate_format, count.format(plan.targetSteps),
                         formatDuration(minutes))
                 : getString(R.string.walk_target_estimate_invalid));
+        if (walk.isFinished() && (plan.pace != walk.stepsPerMinute()
+                || (plan.targetMode ? plan.targetSteps : 0) != walk.targetSteps())) {
+            // Changing the inputs after a walk ends starts over from them.
+            walk.clearFinished();
+        }
         refreshWalkStatus();
     }
 
@@ -521,25 +530,36 @@ public final class HookSettingsActivity extends ComponentActivity {
         WalkPlan plan = walkPlan();
         long target = idle ? (plan.targetMode ? plan.targetSteps : 0) : walk.targetSteps();
         boolean targetMode = idle ? plan.targetMode : target > 0;
-        long written = idle ? 0 : walk.writtenSteps();
-        long elapsedMinutes = idle ? 0 : walk.activeMillis(now) / 60_000;
-        long remainingMinutes = idle ? WalkPace.minutesFor(target, plan.pace)
-                : (walk.remainingMillis(now) + 59_999) / 60_000;
+        // While walking, the count follows the walking time and the minute writes catch up with it.
+        long steps = active ? walk.dueSteps(now) : idle ? 0 : walk.writtenSteps();
+        long activeMillis = idle ? 0 : walk.activeMillis(now);
+        long estimateMinutes = idle ? WalkPace.minutesFor(target, plan.pace) : 0;
         NumberFormat count = NumberFormat.getIntegerInstance();
         ((TextView) findViewById(R.id.walk_status)).setText(walkStatusLabel(state));
         ((TextView) findViewById(R.id.walk_steps_value)).setText(targetMode && target > 0
-                ? getString(R.string.walk_target_progress_format, count.format(written), count.format(target))
-                : getString(R.string.walk_steps_format, count.format(written)));
+                ? getString(R.string.walk_target_progress_format, count.format(steps), count.format(target))
+                : getString(R.string.walk_steps_format, count.format(steps)));
+        TextView written = findViewById(R.id.walk_written);
+        written.setVisibility(active ? View.VISIBLE : View.GONE);
+        written.setText(getString(R.string.walk_written_format, count.format(walk.writtenSteps())));
         LinearProgressIndicator progress = findViewById(R.id.walk_progress);
         progress.setVisibility(targetMode ? View.VISIBLE : View.GONE);
         progress.setMax((int) Math.max(1, Math.min(target, Integer.MAX_VALUE)));
-        progress.setProgress((int) Math.min(written, Integer.MAX_VALUE));
+        progress.setProgress((int) Math.min(steps, Integer.MAX_VALUE));
+        long elapsedSeconds = activeMillis / 1000;
         ((TextView) findViewById(R.id.walk_elapsed)).setText(
-                getString(R.string.walk_elapsed_format, formatDuration(elapsedMinutes)));
+                getString(R.string.walk_elapsed_format, DateUtils.formatElapsedTime(elapsedSeconds)));
         TextView remaining = findViewById(R.id.walk_remaining);
-        remaining.setVisibility(targetMode && (active || (idle && remainingMinutes > 0))
+        remaining.setVisibility(targetMode && (active || (idle && estimateMinutes > 0))
                 ? View.VISIBLE : View.GONE);
-        remaining.setText(getString(R.string.walk_remaining_format, formatDuration(remainingMinutes)));
+        if (idle) {
+            remaining.setText(getString(R.string.walk_remaining_format, formatDuration(estimateMinutes)));
+        } else if (targetMode) {
+            // Whole seconds on both clocks, so elapsed and remaining always add up to the same time.
+            long neededSeconds = (walk.remainingMillis(now) + activeMillis + 999) / 1000;
+            remaining.setText(getString(R.string.walk_remaining_format,
+                    DateUtils.formatElapsedTime(Math.max(0, neededSeconds - elapsedSeconds))));
+        }
         TextView message = findViewById(R.id.walk_message);
         int problem = active ? walkProblemMessage(walk.problem()) : 0;
         message.setVisibility(problem != 0 ? View.VISIBLE : View.GONE);
@@ -654,10 +674,23 @@ public final class HookSettingsActivity extends ComponentActivity {
             healthPermission = HealthConnectSteps.Result.PERMISSION_REQUIRED;
         }
         updateModeViews();
+        scheduleWalkTick();
+    }
+
+    /** Refreshes the walk card when its step count or clock next changes, while it is in view. */
+    private void scheduleWalkTick() {
         handler.removeCallbacks(walkTicker);
-        if (resumed && walk.state() == WalkSession.State.RUNNING) {
-            handler.postDelayed(walkTicker, 1000);
+        if (!resumed || walk.state() != WalkSession.State.RUNNING
+                || findViewById(R.id.walk_scroll).getVisibility() != View.VISIBLE) {
+            return;
         }
+        long now = SystemClock.elapsedRealtime();
+        long delay = 1000 - walk.activeMillis(now) % 1000;
+        long step = walk.millisUntilNextStep(now);
+        if (step > 0) {
+            delay = Math.min(delay, step);
+        }
+        handler.postDelayed(walkTicker, delay);
     }
 
     /** Steps per minute and target for a walk; the target is 0 for a continuous walk. */
@@ -889,6 +922,8 @@ public final class HookSettingsActivity extends ComponentActivity {
             return;
         }
         selectedMode = mode;
+        // The last walk belongs to the other mode's steps; the walk card starts over.
+        walk.clearFinished();
         stepCountInput.setText(healthMode() ? healthDraft : recordingDraft);
         stepCountLayout.setError(null);
         refreshHour();

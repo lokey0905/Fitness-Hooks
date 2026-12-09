@@ -1244,6 +1244,15 @@
                             android:layout_marginTop="12dp"
                             android:textAppearance="?attr/textAppearanceHeadlineMedium" />
 
+                        <TextView
+                            android:id="@+id/walk_written"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textAppearance="?attr/textAppearanceBodySmall"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:visibility="gone" />
+
                         <com.google.android.material.progressindicator.LinearProgressIndicator
                             android:id="@+id/walk_progress"
                             android:layout_width="match_parent"

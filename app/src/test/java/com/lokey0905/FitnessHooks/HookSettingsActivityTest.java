@@ -1196,13 +1196,16 @@ public final class HookSettingsActivityTest {
         walk.notifyChanged();
 
         assertWalkText(activity, R.id.walk_status, "走路中");
-        assertWalkText(activity, R.id.walk_steps_value, "200／500 步");
-        assertWalkText(activity, R.id.walk_elapsed, "已經過 0 分鐘");
-        assertWalkText(activity, R.id.walk_remaining, "剩餘 5 分鐘");
+        // The count follows the walking time; the line below it shows what the writes stored.
+        assertWalkText(activity, R.id.walk_steps_value, "0／500 步");
+        assertTrue(activity.findViewById(R.id.walk_written).isShown());
+        assertWalkText(activity, R.id.walk_written, "已寫入 Health Connect：200 步");
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 00:00");
+        assertWalkText(activity, R.id.walk_remaining, "剩餘 05:00");
         LinearProgressIndicator progress = activity.findViewById(R.id.walk_progress);
         assertTrue(progress.isShown());
         assertEquals(500, progress.getMax());
-        assertEquals(200, progress.getProgress());
+        assertEquals(0, progress.getProgress());
         assertFalse(activity.findViewById(R.id.walk_message).isShown());
         assertFalse(activity.findViewById(R.id.walk_start).isEnabled());
         MaterialButton pause = activity.findViewById(R.id.walk_pause);
@@ -1214,10 +1217,12 @@ public final class HookSettingsActivityTest {
             assertFalse(activity.findViewById(id).isEnabled());
         }
 
-        // The elapsed time follows the clock while the page is open.
+        // The card counts along with the clock while the page is open.
         ShadowLooper.idleMainLooper(61, TimeUnit.SECONDS);
-        assertWalkText(activity, R.id.walk_elapsed, "已經過 1 分鐘");
-        assertWalkText(activity, R.id.walk_remaining, "剩餘 4 分鐘");
+        assertWalkText(activity, R.id.walk_steps_value, "101／500 步");
+        assertEquals(101, progress.getProgress());
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 01:01");
+        assertWalkText(activity, R.id.walk_remaining, "剩餘 03:59");
 
         pause.performClick();
         assertEquals(WalkService.ACTION_PAUSE, shadow.getNextStartedService().getAction());
@@ -1244,10 +1249,93 @@ public final class HookSettingsActivityTest {
                 String.valueOf(((TextInputLayout) activity.findViewById(R.id.step_count_layout))
                         .getHelperText()));
         assertWalkText(activity, R.id.walk_status, "已停止");
+        // A finished walk shows the steps it wrote.
         assertWalkText(activity, R.id.walk_steps_value, "200／500 步");
+        assertEquals(View.GONE, activity.findViewById(R.id.walk_written).getVisibility());
         assertTrue(activity.findViewById(R.id.walk_start).isEnabled());
         assertFalse(activity.findViewById(R.id.walk_pause).isEnabled());
         assertTrue(activity.findViewById(R.id.walk_speed_slider).isEnabled());
+    }
+
+    @Test
+    @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void walkCardCountsEachStepOnlyWhileItIsInView() {
+        useHealthMode();
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        showWalkPage(activity);
+        WalkSession walk = WalkSession.get();
+        walk.start(100, 0, SystemClock.elapsedRealtime());
+        walk.notifyChanged();
+        assertWalkText(activity, R.id.walk_steps_value, "0 步");
+
+        // At 100 steps a minute the next step falls due after 0.6 seconds.
+        ShadowLooper.idleMainLooper(599, TimeUnit.MILLISECONDS);
+        assertWalkText(activity, R.id.walk_steps_value, "0 步");
+        ShadowLooper.idleMainLooper(1, TimeUnit.MILLISECONDS);
+        assertWalkText(activity, R.id.walk_steps_value, "1 步");
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 00:00");
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 00:01");
+
+        // On another page the card rests, and coming back catches it up.
+        showStepsPage(activity);
+        ShadowLooper.idleMainLooper(29, TimeUnit.SECONDS);
+        assertWalkText(activity, R.id.walk_steps_value, "1 步");
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 00:01");
+        showWalkPage(activity);
+        ShadowLooper.idleMainLooper();
+        assertWalkText(activity, R.id.walk_steps_value, "50 步");
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 00:30");
+    }
+
+    @Test
+    @Config(sdk = 34, shadows = {ShadowAppUpdateViewModel.class, AvailableHealthConnectShadow.class})
+    public void finishedWalkStaysOnTheCardUntilItsSettingsOrTheStepModeChange() {
+        useHealthMode();
+        HookSettingsActivity activity = start(null);
+        dismissStartupReminder();
+        showWalkPage(activity);
+        WalkSession walk = WalkSession.get();
+        // The page's default inputs: continuous at 4.5 km/h, 107 steps a minute.
+        finishWalk(walk, 107, 292);
+        assertWalkText(activity, R.id.walk_status, "已停止");
+        assertWalkText(activity, R.id.walk_steps_value, "292 步");
+        showStepsPage(activity);
+        showWalkPage(activity);
+        assertWalkText(activity, R.id.walk_status, "已停止");
+
+        MaterialButtonToggleGroup walkMode = activity.findViewById(R.id.walk_mode_group);
+        walkMode.check(R.id.walk_mode_target);
+        assertEquals(WalkSession.State.IDLE, walk.state());
+        assertWalkText(activity, R.id.walk_status, "尚未開始");
+        assertWalkText(activity, R.id.walk_steps_value, "0／5,000 步");
+        assertWalkText(activity, R.id.walk_elapsed, "已經過 00:00");
+        assertWalkText(activity, R.id.walk_remaining, "剩餘 47 分鐘");
+        // Going back to the same settings does not bring the old walk back.
+        walkMode.check(R.id.walk_mode_continuous);
+        assertWalkText(activity, R.id.walk_status, "尚未開始");
+        assertWalkText(activity, R.id.walk_steps_value, "0 步");
+
+        finishWalk(walk, 107, 100);
+        assertWalkText(activity, R.id.walk_status, "已停止");
+        ((Slider) activity.findViewById(R.id.walk_speed_slider)).setValue(5f);
+        assertWalkText(activity, R.id.walk_status, "尚未開始");
+
+        // Switching the step source starts over too.
+        finishWalk(walk, 119, 100);
+        assertWalkText(activity, R.id.walk_status, "已停止");
+        showStepsPage(activity);
+        activity.findViewById(R.id.mode_recording).performClick();
+        assertEquals(WalkSession.State.IDLE, walk.state());
+        assertWalkText(activity, R.id.walk_status, "尚未開始");
+    }
+
+    private static void finishWalk(WalkSession walk, int stepsPerMinute, long written) {
+        walk.start(stepsPerMinute, 0, SystemClock.elapsedRealtime());
+        walk.addWritten(written);
+        walk.finish(false, SystemClock.elapsedRealtime());
+        walk.notifyChanged();
     }
 
     @Test

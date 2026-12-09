@@ -108,6 +108,28 @@ public class WalkServiceTest {
     }
 
     @Test
+    public void notificationTimerCountsOnlyTheWalkingTime() {
+        WalkService service = start(100, 0);
+        Notification started = ((ShadowService) Shadow.extract(service)).getLastForegroundNotification();
+        assertTrue(started.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
+        assertTrue(started.extras.getBoolean(Notification.EXTRA_SHOW_WHEN));
+        assertWhen(System.currentTimeMillis(), started);
+
+        idle(30);
+        send(WalkService.ACTION_PAUSE);
+        writer.reply(HealthConnectSteps.Result.SYNCED);
+        // The system cannot hold a timer still, so a paused walk shows none.
+        assertFalse(posted().extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
+        assertFalse(posted().extras.getBoolean(Notification.EXTRA_SHOW_WHEN));
+
+        idle(300);
+        send(WalkService.ACTION_RESUME);
+        assertTrue(posted().extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER));
+        // The timer carries on from the 30 seconds walked; the paused 5 minutes do not count.
+        assertWhen(System.currentTimeMillis() - 30_000, posted());
+    }
+
+    @Test
     public void stopWritesThePartialMinuteThenEnds() {
         WalkService service = start(100, 0);
         idle(60);
@@ -263,6 +285,11 @@ public class WalkServiceTest {
 
     private static void idle(long seconds) {
         ShadowLooper.idleMainLooper(seconds, TimeUnit.SECONDS);
+    }
+
+    private static void assertWhen(long expected, Notification notification) {
+        assertTrue("when " + notification.when + " should be near " + expected,
+                Math.abs(expected - notification.when) <= 1_000);
     }
 
     private static Notification posted() {

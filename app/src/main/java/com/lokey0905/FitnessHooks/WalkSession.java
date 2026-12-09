@@ -59,6 +59,11 @@ final class WalkSession {
         return state == State.RUNNING || state == State.PAUSED;
     }
 
+    /** Stopped or completed: the walk page still shows how it ended. */
+    boolean isFinished() {
+        return state == State.STOPPED || state == State.COMPLETED;
+    }
+
     void start(int stepsPerMinute, long targetSteps, long nowMillis) {
         if (stepsPerMinute <= 0 || targetSteps < 0) {
             throw new IllegalArgumentException("Walk pace and target must be positive");
@@ -117,6 +122,19 @@ final class WalkSession {
         return targetSteps > 0 && writtenSteps >= targetSteps;
     }
 
+    /** Time until the steps due grow by one, or -1 when they no longer grow. */
+    long millisUntilNextStep(long nowMillis) {
+        if (state != State.RUNNING || stepsPerMinute <= 0) {
+            return -1;
+        }
+        long due = dueSteps(nowMillis);
+        if (targetSteps > 0 && due >= targetSteps) {
+            return -1;
+        }
+        long nextStepAt = ((due + 1) * 60_000 + stepsPerMinute - 1) / stepsPerMinute;
+        return Math.max(1, nextStepAt - activeMillis(nowMillis));
+    }
+
     /** Walking time left until the target is due, or -1 for a continuous walk. */
     long remainingMillis(long nowMillis) {
         if (targetSteps <= 0 || stepsPerMinute <= 0) {
@@ -142,9 +160,21 @@ final class WalkSession {
         }
     }
 
+    /** Forgets a finished walk, so the walk page previews its inputs again. */
+    void clearFinished() {
+        if (isFinished()) {
+            clear();
+            notifyChanged();
+        }
+    }
+
     /** Forgets the walk and its listeners; only for tests, which share this process-wide state. */
     void reset() {
         listeners.clear();
+        clear();
+    }
+
+    private void clear() {
         state = State.IDLE;
         problem = Problem.NONE;
         stepsPerMinute = 0;

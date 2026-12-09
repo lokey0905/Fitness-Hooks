@@ -160,6 +160,7 @@
     <string name="walk_status_idle">尚未開始</string>
     <string name="walk_steps_format">%1$s 步</string>
     <string name="walk_target_progress_format">%1$s／%2$s 步</string>
+    <string name="walk_written_format">已寫入 Health Connect：%1$s 步</string>
     <string name="walk_elapsed_format">已經過 %1$s</string>
     <string name="walk_remaining_format">剩餘 %1$s</string>
     <string name="walk_start">開始</string>

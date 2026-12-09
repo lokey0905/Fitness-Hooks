@@ -278,6 +278,13 @@ public final class WalkService extends Service {
             builder.setProgress((int) Math.min(target, Integer.MAX_VALUE),
                     (int) Math.min(session.writtenSteps(), Integer.MAX_VALUE), false);
         }
+        if (session.state() == WalkSession.State.RUNNING) {
+            // The system counts the walking time up by itself; the steps change only with each write.
+            builder.setShowWhen(true)
+                    .setUsesChronometer(true)
+                    .setWhen(System.currentTimeMillis()
+                            - session.activeMillis(SystemClock.elapsedRealtime()));
+        }
         return builder.build();
     }
 
