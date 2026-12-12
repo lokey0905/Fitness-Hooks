@@ -5,10 +5,20 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HealthConnectStepPlanTest {
+    @Test
+    fun walkBatchMustFitInFullBeforeItCanBeCredited() {
+        assertEquals(1_000_000, HealthConnectStepPlan.walkTotal(999_900, 100))
+        assertNull(HealthConnectStepPlan.walkTotal(999_950, 100))
+        assertNull(HealthConnectStepPlan.walkTotal(1_000_000, 1))
+        assertNull(HealthConnectStepPlan.walkTotal(1, Int.MAX_VALUE))
+        assertEquals(100, HealthConnectStepPlan.walkTotal(0, 100))
+    }
+
     @Test
     fun hourUsesLocalBoundaryInHalfHourAndQuarterHourZones() {
         val now = Instant.parse("2026-10-11T10:22:31Z")

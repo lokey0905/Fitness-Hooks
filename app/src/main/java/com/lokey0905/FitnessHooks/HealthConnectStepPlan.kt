@@ -19,6 +19,12 @@ internal object HealthConnectStepPlan {
     fun currentHourStartSeconds(now: Instant, zone: ZoneId): Long =
         now.atZone(zone).truncatedTo(ChronoUnit.HOURS).toEpochSecond()
 
+    // The service credits the entire batch on success. Never silently trim a batch to fit.
+    fun walkTotal(base: Int, steps: Int): Int? {
+        if (base !in 0..MAX_COUNT || steps !in 1..(MAX_COUNT - base)) return null
+        return base + steps
+    }
+
     fun interval(now: Instant, zone: ZoneId, expectedHourStartSeconds: Long): Interval {
         require(currentHourStartSeconds(now, zone) == expectedHourStartSeconds)
         val start = Instant.ofEpochSecond(expectedHourStartSeconds)

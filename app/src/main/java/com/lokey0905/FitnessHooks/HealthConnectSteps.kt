@@ -87,9 +87,6 @@ class HealthConnectSteps {
     fun addSteps(context: Context, steps: Int, callback: Callback) {
         val appContext = context.applicationContext
         runWithPermission(appContext, callback) { client ->
-            if (steps <= 0) {
-                return@runWithPermission Result.FAILED
-            }
             withContext(NonCancellable) {
                 val now = Instant.now()
                 val hour = HealthConnectStepPlan.currentHourStartSeconds(now, ZoneId.systemDefault())
@@ -100,7 +97,8 @@ class HealthConnectSteps {
                 val base = if (totals.getLong(HookConfig.KEY_HEALTH_STEP_HOUR, -1) == hour) {
                     totals.getInt(HookConfig.KEY_HEALTH_STEP_COUNT, 0)
                 } else 0
-                val total = minOf(base.toLong() + steps, HealthConnectStepPlan.MAX_COUNT.toLong()).toInt()
+                val total = HealthConnectStepPlan.walkTotal(base, steps)
+                    ?: return@withContext Result.FAILED
                 writeHour(client, appContext, total, hour)
             }
         }
