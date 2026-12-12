@@ -15,7 +15,7 @@
 - Restored the "Made by lokey0905" subtitle. The toolbar lifts when content scrolls, the selected mode shows a checkmark, a tap anywhere on a switch row toggles it, and dynamic colors use a positive **Use dynamic colors** switch. The Recording override switch saves at once without saving an unfinished step draft.
 - The Health Connect data-use text now says the app writes in the background only during an auto walk.
 - Rewrote the README as a guide in Traditional Chinese with screenshots, with an English version in README.en.md. The standalone Health Connect internals moved to docs/STANDALONE_HEALTH_CONNECT.md.
-- Auto walk was checked on one Android 16 device writing to Health Connect. Pikmin reading the walked steps has not been confirmed yet.
+- Checked on one Android 16 device with Pikmin Bloom 159.1 set to Health Connect: while Pikmin was open, its step count rose by each minute's write and by the final write after stopping.
 
 ## 2.2.3 - 2026-11-23
 
