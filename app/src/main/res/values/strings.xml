@@ -112,7 +112,7 @@
     <string name="health_previous_hour_synced">上一時段的同步已完成。已進入新的小時，請重新確認步數。</string>
     <string name="health_cleared">已清除本 App 目前小時的手動步數。</string>
     <string name="health_privacy_title">Health Connect 資料使用說明</string>
-    <string name="health_privacy_body">Fitness Hooks 只要求寫入步數權限。按下同步後，會將你輸入的步數，以本 App 為來源、手動輸入的方式，寫入裝置的 Health Connect。\n\n本功能不讀取其他 App 的健康紀錄、不在背景自動同步，也不將健康紀錄上傳至開發者伺服器。已獲你授權的其他 App 可以從 Health Connect 讀取這些紀錄。\n\n同一小時重複同步會更新本 App 的紀錄；0 會刪除本 App 在該小時的步數紀錄。其他來源的資料不受影響。\n\n你可以在 Health Connect 隨時撤銷權限或刪除本 App 寫入的資料。資料存取範圍由系統、Health Connect 與授權決定；雙開空間是否共用主空間資料，依裝置實作而定。</string>
+    <string name="health_privacy_body">Fitness Hooks 只要求寫入步數權限。按下「寫入步數」或使用自動走路時，會將步數以本 App 為來源、手動輸入的方式，寫入裝置的 Health Connect。\n\n本 App 不讀取其他 App 的健康紀錄，也不將健康紀錄上傳至開發者伺服器。只有在你開始自動走路後，才會在背景持續寫入步數，直到你停止或達到目標；其他時候不會自動寫入。已獲你授權的其他 App 可以從 Health Connect 讀取這些紀錄。\n\n同一小時重複寫入會更新本 App 的同一筆紀錄，自動走路的步數也會加進這筆紀錄；0 會刪除本 App 在該小時的步數紀錄。其他來源的資料不受影響。\n\n你可以在 Health Connect 隨時撤銷權限或刪除本 App 寫入的資料。資料存取範圍由系統、Health Connect 與授權決定；雙開空間是否共用主空間資料，依裝置實作而定。</string>
     <string name="step_hook">覆寫手機測量步數</string>
     <string name="step_hook_summary">切換後立即儲存，套用至 Recording API on mobile 查詢結果</string>
     <string name="step_count">目前時段回傳步數</string>
