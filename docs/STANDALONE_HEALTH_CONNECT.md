@@ -1,6 +1,6 @@
 # Standalone Health Connect on Android 14+ (experimental)
 
-On Android 14 and later, Pikmin, Google Fit, and Fitness Hooks normally use the Health Connect built into Android. This experimental route sends all three to the separately installed Health Connect app (`com.google.android.apps.healthdata`) instead. The setup steps are in the [README](../README.md#standalone-health-connect-on-android-14-experimental); this page covers how the route works and what it has not been shown to do.
+On Android 14 and later, Pikmin, Google Fit, and Fitness Hooks normally use the Health Connect built into Android. This experimental route sends all three to the separately installed Health Connect app (`com.google.android.apps.healthdata`) instead. The setup steps are in the [README](../README.en.md#standalone-health-connect-on-android-14-experimental); this page covers how the route works and what it has not been shown to do.
 
 ## Setup notes
 
