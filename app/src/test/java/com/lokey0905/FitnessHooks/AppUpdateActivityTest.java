@@ -41,6 +41,8 @@ import io.noties.markwon.core.spans.StrongEmphasisSpan;
 @Config(sdk = 33, shadows = ShadowAppUpdateViewModel.class)
 @LooperMode(LooperMode.Mode.PAUSED)
 public final class AppUpdateActivityTest {
+    // A positive trailing component always sorts above the installed numeric version.
+    private static final String NEWER_VERSION = BuildConfig.VERSION_NAME + ".1";
     private ActivityController<HookSettingsActivity> controller;
 
     @Before
@@ -77,7 +79,7 @@ public final class AppUpdateActivityTest {
         assertTrue(update.isShowing());
         String message = ((TextView) update.findViewById(android.R.id.message)).getText().toString();
         assertTrue(message.contains(BuildConfig.VERSION_NAME));
-        assertTrue(message.contains("2.3.0"));
+        assertTrue(message.contains(NEWER_VERSION));
         assertTrue(message.contains("Release notes"));
     }
 
@@ -97,7 +99,7 @@ public final class AppUpdateActivityTest {
         assertFalse(text.toString().contains("##"));
         assertFalse(text.toString().contains("**"));
         assertTrue(text.toString().contains(controller.get().getString(
-                R.string.update_version_format, BuildConfig.VERSION_NAME, "2.3.0")));
+                R.string.update_version_format, BuildConfig.VERSION_NAME, NEWER_VERSION)));
         assertTrue(message.getMovementMethod() instanceof LinkMovementMethod);
         assertNull(((ShadowActivity) Shadow.extract(controller.get())).getNextStartedActivity());
     }
@@ -111,7 +113,7 @@ public final class AppUpdateActivityTest {
         assertNull(updateDialog());
         deliver(500, "");
         assertNull(updateDialog());
-        deliver(200, releaseJson().replace("2.3.0", BuildConfig.VERSION_NAME));
+        deliver(200, releaseJson(BuildConfig.VERSION_NAME));
         assertNull(updateDialog());
     }
 
@@ -155,7 +157,7 @@ public final class AppUpdateActivityTest {
 
         Intent intent = shadow.getNextStartedActivity();
         assertEquals(Intent.ACTION_VIEW, intent.getAction());
-        assertEquals(GitHubReleaseClient.RELEASES_URL + "/tag/v2.3.0", intent.getDataString());
+        assertEquals(GitHubReleaseClient.RELEASES_URL + "/tag/v" + NEWER_VERSION, intent.getDataString());
         assertNull(model().pendingUpdate());
     }
 
@@ -229,8 +231,12 @@ public final class AppUpdateActivityTest {
     }
 
     private String releaseJson() {
-        return "{\"tag_name\":\"v2.3.0\",\"draft\":false,\"prerelease\":false,"
+        return releaseJson(NEWER_VERSION);
+    }
+
+    private String releaseJson(String version) {
+        return "{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":false,"
                 + "\"body\":\"Release notes\",\"html_url\":\""
-                + GitHubReleaseClient.RELEASES_URL + "/tag/v2.3.0\"}";
+                + GitHubReleaseClient.RELEASES_URL + "/tag/v" + version + "\"}";
     }
 }
