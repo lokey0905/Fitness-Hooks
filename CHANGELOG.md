@@ -1,11 +1,12 @@
 # Changelog
 
-## 2.3.0 - Unreleased
+## 2.3.0 - 2026-12-12
 
 - Updated versionName to 2.3.0 and versionCode to 7. Added Markwon core 4.6.2 for release notes.
 - Added auto walk on the new Walk page, in Health Connect mode. **Continuous** walks until stopped; **Target** walks a step count or a distance and stops by itself. The speed comes from a 2–8 km/h slider with a 0.70 m stride, or from typed speed and stride with the new **walk advanced mode** setting. Only steps are written.
 - The walk runs as a foreground service with an ongoing notification showing the steps written, a walking-time timer, and pause, resume, and stop buttons. Once a minute it adds the steps earned by walking time to this app's record for the current hour, the same record the Steps page writes. Pause and stop write the partial minute first, a lost permission or unavailable provider pauses the walk, and other failed writes are retried the next minute. A partial wake lock keeps it writing with the screen off.
 - The Walk page counts steps live while it is on screen and shows the steps already written below. A finished walk stays on the card until the walk settings or the step mode change. While walking, the walk settings, step mode, provider switches, and Steps page input are locked.
+- If a walk would exceed this app's hourly limit of 1,000,000 steps, the batch stays pending for retry while walking instead of counting unwritten steps toward the target.
 - Added permissions for the walk: foreground service (special use), notifications, and wake lock. On Android 13 and later, starting a walk asks for notification permission if it is missing; the walk still runs if it is declined.
 - Split the main screen into Home, Steps, and Walk pages with a bottom navigation bar. Home shows system information, the compatibility checks, and the app installation checks; Steps holds the mode selector, its switches, and the step editor.
 - The Open Health Connect chooser shows an icon and description for each Health Connect and marks the one Pikmin uses as in use. Android 13 and lower open the Health Connect app directly.
