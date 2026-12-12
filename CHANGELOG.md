@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.3.0 - Unreleased
+
+- Updated versionName to 2.3.0 and versionCode to 7. Added Markwon core 4.6.2 for release notes.
+- Added auto walk on the new Walk page, in Health Connect mode. **Continuous** walks until stopped; **Target** walks a step count or a distance and stops by itself. The speed comes from a 2–8 km/h slider with a 0.70 m stride, or from typed speed and stride with the new **walk advanced mode** setting. Only steps are written.
+- The walk runs as a foreground service with an ongoing notification showing the steps written, a walking-time timer, and pause, resume, and stop buttons. Once a minute it adds the steps earned by walking time to this app's record for the current hour, the same record the Steps page writes. Pause and stop write the partial minute first, a lost permission or unavailable provider pauses the walk, and other failed writes are retried the next minute. A partial wake lock keeps it writing with the screen off.
+- The Walk page counts steps live while it is on screen and shows the steps already written below. A finished walk stays on the card until the walk settings or the step mode change. While walking, the walk settings, step mode, provider switches, and Steps page input are locked.
+- Added permissions for the walk: foreground service (special use), notifications, and wake lock. On Android 13 and later, starting a walk asks for notification permission if it is missing; the walk still runs if it is declined.
+- Split the main screen into Home, Steps, and Walk pages with a bottom navigation bar. Home shows system information, the compatibility checks, and the app installation checks; Steps holds the mode selector, its switches, and the step editor.
+- The Open Health Connect chooser shows an icon and description for each Health Connect and marks the one Pikmin uses as in use. Android 13 and lower open the Health Connect app directly.
+- Update prompts render release notes as Markdown, without loading images or remote content; only tapped HTTP(S) links open.
+- The About dialog describes both step modes and has a GitHub button that opens the Releases page.
+- Completed the green Material 3 light and dark palettes used without dynamic colors, so cards and dialogs no longer fall back to purple.
+- Restored the "Made by lokey0905" subtitle. The toolbar lifts when content scrolls, the selected mode shows a checkmark, a tap anywhere on a switch row toggles it, and dynamic colors use a positive **Use dynamic colors** switch. The Recording override switch saves at once without saving an unfinished step draft.
+- The Health Connect data-use text now says the app writes in the background only during an auto walk.
+- Rewrote the README as a guide in Traditional Chinese with screenshots, with an English version in README.en.md. The standalone Health Connect internals moved to docs/STANDALONE_HEALTH_CONNECT.md.
+- Auto walk was checked on one Android 16 device writing to Health Connect. Pikmin reading the walked steps has not been confirmed yet.
+
 ## 2.2.3 - 2026-11-23
 
 - Updated versionName to 2.2.3 and retained versionCode 6. Raised targetSdk from 33 to compileSdk 37; updated Material Components to 1.14.0 and AndroidX Activity to 1.13.0, retaining minSdk 28.
